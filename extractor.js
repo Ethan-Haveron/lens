@@ -52,6 +52,118 @@
     return text ? text.split(' ').filter(Boolean).length : 0;
   }
 
+  function countSyllables(word) {
+    const clean = word.toLowerCase().replace(/[^a-z]/g, '');
+    if (!clean) return 0;
+    if (clean.length <= 3) return 1;
+    const trimmed = clean
+      .replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '')
+      .replace(/^y/, '');
+    const groups = trimmed.match(/[aeiouy]{1,2}/g);
+    return Math.max(1, groups ? groups.length : 1);
+  }
+
+  function computeReadability() {
+    try {
+      const rootEl =
+        document.querySelector('article') ||
+        document.querySelector('main') ||
+        document.querySelector('[role="main"]') ||
+        document.body;
+
+      if (!rootEl) return { tooShort: true, wordCount: 0 };
+
+      const clone = rootEl.cloneNode(true);
+      clone
+        .querySelectorAll(
+          'script, style, noscript, svg, template, pre, code, nav, header, footer, aside, #lens-extension-host'
+        )
+        .forEach((node) => node.remove());
+
+      // Pull paragraph/list copy when available so nav buttons don't skew sentence counts
+      const blocks = Array.from(clone.querySelectorAll('p, li'))
+        .map((el) => (el.textContent || '').replace(/\s+/g, ' ').trim())
+        .filter((t) => t.split(' ').length >= 4);
+
+      const rawText = blocks.length >= 2
+        ? blocks.join('. ')
+        : (clone.textContent || '').replace(/\s+/g, ' ').trim();
+
+      const words = (rawText.match(/[A-Za-z0-9'-]+/g) || []).filter((w) => /[A-Za-z]/.test(w));
+      const wordCount = words.length;
+      if (wordCount < 30) {
+        return {
+          tooShort: true,
+          wordCount
+        };
+      }
+
+      const sentences = rawText
+        .split(/[.!?]+(?:\s|$)/)
+        .map((s) => s.trim())
+        .filter((s) => (s.match(/[A-Za-z]+/g) || []).length >= 2);
+      const sentenceCount = Math.max(1, sentences.length);
+
+      let syllables = 0;
+      for (const w of words) {
+        syllables += countSyllables(w);
+      }
+
+      const avgWps = wordCount / sentenceCount;
+      const avgSpw = syllables / wordCount;
+
+      const rawGrade = 0.39 * avgWps + 11.8 * avgSpw - 15.59;
+      const grade = Math.max(1, Math.min(18, Math.round(rawGrade)));
+
+      const rawEase = 206.835 - 1.015 * avgWps - 84.6 * avgSpw;
+      const ease = Math.max(0, Math.min(100, Math.round(rawEase)));
+
+      // Map grade 1..16 to gauge arc percentage 0.18..0.96
+      const pct = Math.max(0.18, Math.min(0.96, (grade - 1) / 15));
+
+      let tone = 'ok';
+      let label = 'Clear & balanced';
+      let pill = 'Web sweet spot';
+      let desc = 'Ideal pacing for editorial articles and guides.';
+
+      if (grade <= 6) {
+        tone = 'ok';
+        label = 'Easy read';
+        pill = 'Effortless';
+        desc = 'Short, conversational sentences anyone can scan fast.';
+      } else if (grade <= 9) {
+        tone = 'ok';
+        label = 'Clear & balanced';
+        pill = 'Web sweet spot';
+        desc = 'Ideal pacing for editorial articles and guides.';
+      } else if (grade <= 12) {
+        tone = 'warn';
+        label = 'Getting wordy';
+        pill = 'Moderate';
+        desc = 'Longer sentences — consider splitting a few paragraphs.';
+      } else {
+        tone = 'err';
+        label = 'Dense & complex';
+        pill = 'Hard read';
+        desc = 'Heavy phrasing and long clauses slow readers down.';
+      }
+
+      return {
+        tooShort: false,
+        grade,
+        ease,
+        wps: Math.round(avgWps),
+        pct,
+        tone,
+        label,
+        pill,
+        desc
+      };
+    } catch {
+      return { tooShort: true, wordCount: 0 };
+    }
+  }
+
   function getFaviconUrl() {
     const iconEl = document.querySelector(
       'link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]'
@@ -230,6 +342,7 @@
       isNoindex,
       words,
       readMins,
+      readability: computeReadability(),
       headings,
       images,
       links,

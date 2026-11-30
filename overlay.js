@@ -5,9 +5,14 @@
   const HOST_ID = 'lens-extension-host';
   const PAGE_STYLE_ID = 'lens-page-highlight-styles';
 
-  if (document.getElementById(HOST_ID)) {
-    window.__LENS_TOGGLE__?.();
-    return;
+  const existingHost = document.getElementById(HOST_ID);
+  if (existingHost) {
+    if (typeof window.__LENS_TOGGLE__ === 'function') {
+      window.__LENS_TOGGLE__();
+      return;
+    }
+    // Stale host left behind after reloading the extension in chrome://extensions
+    existingHost.remove();
   }
 
   // Inject lightweight host-page styles solely for scroll-to-element flashes & link highlights
@@ -194,6 +199,68 @@
     }
   }
 
+  function renderReadabilityCard(r) {
+    if (!r || r.tooShort) {
+      return `
+        <section class="lens-panel-enter">
+          <div class="lens-readability">
+            <div class="lens-gauge-wrap" aria-label="Readability unavailable">
+              <svg class="lens-gauge-svg" viewBox="0 0 76 44">
+                <path class="lens-gauge-track" d="M 8 39 A 30 30 0 0 1 68 39" />
+              </svg>
+              <span class="lens-gauge-val">—</span>
+            </div>
+            <div class="lens-readability-copy">
+              <div class="lens-readability-top">
+                <span class="lens-readability-title">Readability</span>
+                <span class="lens-mini-badge">Too short</span>
+              </div>
+              <p class="lens-readability-desc">Needs at least 30 words of body copy to score.</p>
+            </div>
+          </div>
+        </section>
+      `;
+    }
+
+    const arcLen = Math.PI * 30;
+    const offset = (arcLen * (1 - r.pct)).toFixed(2);
+    const fillToneClass =
+      r.tone === 'warn' ? 'lens-gauge-fill--warn' : r.tone === 'err' ? 'lens-gauge-fill--err' : '';
+    const pillToneClass =
+      r.tone === 'warn' ? 'lens-pill--warn' : r.tone === 'err' ? 'lens-pill--err' : 'lens-pill--ok';
+
+    return `
+      <section class="lens-panel-enter">
+        <div class="lens-readability">
+          <div class="lens-gauge-wrap" aria-label="Readability Grade ${r.grade}">
+            <svg class="lens-gauge-svg" viewBox="0 0 76 44">
+              <path class="lens-gauge-track" d="M 8 39 A 30 30 0 0 1 68 39" />
+              <path
+                class="lens-gauge-fill ${fillToneClass}"
+                d="M 8 39 A 30 30 0 0 1 68 39"
+                stroke-dasharray="${arcLen.toFixed(2)}"
+                stroke-dashoffset="${offset}"
+              />
+            </svg>
+            <span class="lens-gauge-val">G${r.grade}</span>
+          </div>
+          <div class="lens-readability-copy">
+            <div class="lens-readability-top">
+              <span class="lens-readability-title">${escapeHtml(r.label)}</span>
+              <span class="lens-pill ${pillToneClass}">${escapeHtml(r.pill)}</span>
+            </div>
+            <p class="lens-readability-desc">${escapeHtml(r.desc)}</p>
+            <div class="lens-readability-meta">
+              <span>Ease ${r.ease}/100</span>
+              <span>·</span>
+              <span>${r.wps} words / sentence</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    `;
+  }
+
   function renderOverview(d) {
     const titleLen = d.title.length;
     const descLen = d.description.length;
@@ -272,6 +339,8 @@
           <div class="lens-stat-label">Missing alt</div>
         </div>
       </section>
+
+      ${renderReadabilityCard(d.readability)}
 
       <section class="lens-panel-enter">
         <div class="lens-section-head">
