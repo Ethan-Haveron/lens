@@ -140,7 +140,7 @@
     linkFilter: 'all',
     highlightLinks: false,
     openSchemaIndex: null,
-    selectedVital: null,
+    selectedVital: 'lcp',
     scanToken: 0,
     httpHeaders: { loading: true, xRobotsTag: '', status: null, unavailable: false },
     data: null

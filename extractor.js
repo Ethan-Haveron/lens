@@ -247,29 +247,53 @@
         } catch {}
       }
 
-      if (supportedTypes.includes('event')) {
-        try {
-          const inpObs = new PerformanceObserver((list) => {
-            let changed = false;
-            for (const entry of list.getEntries()) {
-              if (!entry.interactionId) continue;
-              const dur = Math.round(entry.duration);
-              const prev = inpByInteraction.get(entry.interactionId) || 0;
+      if (supportedTypes.includes('event') || supportedTypes.includes('first-input')) {
+        const recordInteractions = (entries, allowFallbackWithoutId) => {
+          let changed = false;
+          for (const entry of entries) {
+            const dur = Math.max(0, Math.round(entry.duration || 0));
+            if (entry.interactionId) {
+              const prev = inpByInteraction.has(entry.interactionId)
+                ? inpByInteraction.get(entry.interactionId)
+                : -1;
               if (dur > prev) {
                 inpByInteraction.set(entry.interactionId, dur);
                 changed = true;
               }
+            } else if (allowFallbackWithoutId && inpByInteraction.size === 0 && cwv.inp === null) {
+              cwv.inp = dur;
+              changed = true;
             }
-            if (changed && inpByInteraction.size) {
+          }
+          if (changed) {
+            if (inpByInteraction.size) {
               const sorted = Array.from(inpByInteraction.values()).sort((a, b) => b - a);
               // Approximate p98 INP (matches web-vitals heuristic for small interaction counts)
               const idx = Math.min(sorted.length - 1, Math.floor(sorted.length / 50));
               cwv.inp = sorted[idx];
-              notify();
             }
-          });
-          inpObs.observe({ type: 'event', buffered: true, durationThreshold: 16 });
-        } catch {}
+            notify();
+          }
+        };
+
+        if (supportedTypes.includes('event')) {
+          try {
+            const inpObs = new PerformanceObserver((list) => {
+              recordInteractions(list.getEntries(), false);
+            });
+            inpObs.observe({ type: 'event', buffered: true, durationThreshold: 16 });
+          } catch {}
+        }
+
+        // Catch fast first interactions (< 104ms buffered / < 16ms live) that 'event' skips
+        if (supportedTypes.includes('first-input')) {
+          try {
+            const fidObs = new PerformanceObserver((list) => {
+              recordInteractions(list.getEntries(), true);
+            });
+            fidObs.observe({ type: 'first-input', buffered: true });
+          } catch {}
+        }
       }
     }
 
