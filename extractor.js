@@ -164,6 +164,243 @@
     }
   }
 
+  // Core Web Vitals Collector (zero network requests, buffered PerformanceObserver)
+  function initWebVitalsCollector() {
+    if (window.__LENS_CWV_STATE__) return window.__LENS_CWV_STATE__;
+
+    const cwv = {
+      lcp: null,
+      lcpElement: '',
+      cls: 0,
+      clsMeasured: false,
+      inp: null,
+      supported: typeof PerformanceObserver === 'function',
+      listeners: new Set()
+    };
+
+    let clsSessionVal = 0;
+    let clsSessionEntries = [];
+    const inpByInteraction = new Map();
+
+    function notify() {
+      cwv.listeners.forEach((fn) => {
+        try {
+          fn(getWebVitalsSnapshot());
+        } catch {}
+      });
+    }
+
+    function describeElement(el) {
+      if (!el || !el.tagName) return '';
+      const tag = el.tagName.toLowerCase();
+      const id = el.id ? `#${el.id}` : '';
+      const cls =
+        typeof el.className === 'string' && el.className.trim()
+          ? `.${el.className.trim().split(/\s+/).slice(0, 2).join('.')}`
+          : '';
+      return `${tag}${id}${cls}`.slice(0, 40);
+    }
+
+    if (cwv.supported) {
+      const supportedTypes = PerformanceObserver.supportedEntryTypes || [];
+
+      if (supportedTypes.includes('largest-contentful-paint')) {
+        try {
+          const lcpObs = new PerformanceObserver((list) => {
+            const entries = list.getEntries();
+            const last = entries[entries.length - 1];
+            if (!last) return;
+            cwv.lcp = Math.round(last.startTime);
+            cwv.lcpElement = describeElement(last.element);
+            notify();
+          });
+          lcpObs.observe({ type: 'largest-contentful-paint', buffered: true });
+        } catch {}
+      }
+
+      if (supportedTypes.includes('layout-shift')) {
+        try {
+          cwv.clsMeasured = true;
+          const clsObs = new PerformanceObserver((list) => {
+            for (const entry of list.getEntries()) {
+              if (entry.hadRecentInput) continue;
+              const first = clsSessionEntries[0];
+              const prev = clsSessionEntries[clsSessionEntries.length - 1];
+              if (
+                clsSessionEntries.length &&
+                entry.startTime - prev.startTime < 1000 &&
+                entry.startTime - first.startTime < 5000
+              ) {
+                clsSessionVal += entry.value;
+                clsSessionEntries.push(entry);
+              } else {
+                clsSessionVal = entry.value;
+                clsSessionEntries = [entry];
+              }
+              if (clsSessionVal > cwv.cls) {
+                cwv.cls = clsSessionVal;
+              }
+            }
+            notify();
+          });
+          clsObs.observe({ type: 'layout-shift', buffered: true });
+        } catch {}
+      }
+
+      if (supportedTypes.includes('event')) {
+        try {
+          const inpObs = new PerformanceObserver((list) => {
+            let changed = false;
+            for (const entry of list.getEntries()) {
+              if (!entry.interactionId) continue;
+              const dur = Math.round(entry.duration);
+              const prev = inpByInteraction.get(entry.interactionId) || 0;
+              if (dur > prev) {
+                inpByInteraction.set(entry.interactionId, dur);
+                changed = true;
+              }
+            }
+            if (changed && inpByInteraction.size) {
+              const sorted = Array.from(inpByInteraction.values()).sort((a, b) => b - a);
+              // Approximate p98 INP (matches web-vitals heuristic for small interaction counts)
+              const idx = Math.min(sorted.length - 1, Math.floor(sorted.length / 50));
+              cwv.inp = sorted[idx];
+              notify();
+            }
+          });
+          inpObs.observe({ type: 'event', buffered: true, durationThreshold: 16 });
+        } catch {}
+      }
+    }
+
+    window.__LENS_CWV_STATE__ = cwv;
+    return cwv;
+  }
+
+  function getWebVitalsSnapshot() {
+    const cwv = initWebVitalsCollector();
+
+    // LCP assessment (Good <= 2500ms, Needs Work <= 4000ms)
+    let lcpTone = 'idle';
+    let lcpDisplay = '—';
+    let lcpDetail = 'Waiting for largest contentful paint entry.';
+    if (cwv.lcp !== null) {
+      const secs = cwv.lcp / 1000;
+      lcpDisplay = secs < 1 ? `${secs.toFixed(2)}s` : `${secs.toFixed(1)}s`;
+      const elHint = cwv.lcpElement ? ` (${cwv.lcpElement})` : '';
+      if (cwv.lcp <= 2500) {
+        lcpTone = 'ok';
+        lcpDetail = `Main content painted quickly${elHint}.`;
+      } else if (cwv.lcp <= 4000) {
+        lcpTone = 'warn';
+        lcpDetail = `Slow main paint${elHint} — compress or preload hero assets.`;
+      } else {
+        lcpTone = 'err';
+        lcpDetail = `Very slow main paint${elHint} — heavy asset or render-blocking script.`;
+      }
+    }
+
+    // CLS assessment (Good <= 0.10, Needs Work <= 0.25)
+    let clsTone = 'idle';
+    let clsDisplay = '—';
+    let clsDetail = 'Layout shift observer is not available in this browser.';
+    if (cwv.clsMeasured) {
+      const roundedCls = Math.round(cwv.cls * 1000) / 1000;
+      clsDisplay = roundedCls.toFixed(2);
+      if (roundedCls <= 0.1) {
+        clsTone = 'ok';
+        clsDetail = 'Stable layout — no noticeable visual jumps during load.';
+      } else if (roundedCls <= 0.25) {
+        clsTone = 'warn';
+        clsDetail = 'Minor layout shift — check unsized images or webfont swap.';
+      } else {
+        clsTone = 'err';
+        clsDetail = 'Visible page jumpiness — likely injected banner or missing width/height.';
+      }
+    }
+
+    // INP assessment (Good <= 200ms, Needs Work <= 500ms)
+    let inpTone = 'idle';
+    let inpDisplay = '—';
+    let inpDetail = 'Click or type on the page to measure interaction responsiveness.';
+    if (cwv.inp !== null) {
+      inpDisplay = `${cwv.inp}ms`;
+      if (cwv.inp <= 200) {
+        inpTone = 'ok';
+        inpDetail = 'Clicks and taps respond quickly within Google target.';
+      } else if (cwv.inp <= 500) {
+        inpTone = 'warn';
+        inpDetail = 'Slight input delay — check heavy event handlers on the main thread.';
+      } else {
+        inpTone = 'err';
+        inpDetail = 'Noticeable lag after interacting — main thread is busy.';
+      }
+    }
+
+    const tones = [lcpTone, clsTone, inpTone].filter((t) => t !== 'idle');
+    let overallTone = 'idle';
+    let overallLabel = 'Measuring';
+    if (tones.includes('err')) {
+      overallTone = 'err';
+      overallLabel = 'Poor';
+    } else if (tones.includes('warn')) {
+      overallTone = 'warn';
+      overallLabel = 'Needs work';
+    } else if (tones.length > 0) {
+      overallTone = 'ok';
+      overallLabel = 'Passing';
+    }
+
+    return {
+      overallTone,
+      overallLabel,
+      metrics: {
+        lcp: {
+          key: 'lcp',
+          label: 'LCP',
+          sub: 'Largest paint',
+          val: lcpDisplay,
+          raw: cwv.lcp,
+          tone: lcpTone,
+          target: '≤ 2.5s',
+          detail: lcpDetail
+        },
+        cls: {
+          key: 'cls',
+          label: 'CLS',
+          sub: 'Layout shift',
+          val: clsDisplay,
+          raw: cwv.clsMeasured ? cwv.cls : null,
+          tone: clsTone,
+          target: '≤ 0.10',
+          detail: clsDetail
+        },
+        inp: {
+          key: 'inp',
+          label: 'INP',
+          sub: 'Interaction',
+          val: inpDisplay,
+          raw: cwv.inp,
+          tone: inpTone,
+          target: '≤ 200ms',
+          detail: inpDetail
+        }
+      }
+    };
+  }
+
+  window.__LENS_GET_VITALS__ = getWebVitalsSnapshot;
+  window.__LENS_ON_VITALS_UPDATE__ = function subscribeWebVitals(cb) {
+    const cwv = initWebVitalsCollector();
+    if (typeof cb === 'function') {
+      cwv.listeners.add(cb);
+      return () => cwv.listeners.delete(cb);
+    }
+    return () => {};
+  };
+
+  initWebVitalsCollector();
+
   window.__LENS_FETCH_HEADERS__ = async function fetchHeaderDirectives() {
     if (!/^https?:/i.test(window.location.href)) {
       return { xRobotsTag: '', status: null, unavailable: true };
@@ -363,6 +600,7 @@
       words,
       readMins,
       readability: computeReadability(),
+      vitals: getWebVitalsSnapshot(),
       headings,
       images,
       links,

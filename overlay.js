@@ -76,6 +76,12 @@
           <span class="lens-pill lens-pill--ok" id="lens-index-pill">
             <span class="lens-pill-dot"></span>Indexable
           </span>
+          <button class="lens-icon-btn" id="lens-copy-summary-btn" title="Copy Audit Summary (Markdown)" aria-label="Copy Audit Summary">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="9" y="9" width="13" height="13" rx="2"></rect>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+            </svg>
+          </button>
           <button class="lens-icon-btn" id="lens-refresh-btn" title="Re-scan page" aria-label="Re-scan page">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="23 4 23 10 17 10"></polyline>
@@ -121,6 +127,7 @@
   const bodyEl = shadow.getElementById('lens-body');
   const indicator = shadow.getElementById('lens-tab-indicator');
   const tabs = Array.from(shadow.querySelectorAll('.lens-tab'));
+  const copySummaryBtn = shadow.getElementById('lens-copy-summary-btn');
   const refreshBtn = shadow.getElementById('lens-refresh-btn');
   const themeBtn = shadow.getElementById('lens-theme-btn');
   const themeIcon = shadow.getElementById('lens-theme-icon');
@@ -133,6 +140,7 @@
     linkFilter: 'all',
     highlightLinks: false,
     openSchemaIndex: null,
+    selectedVital: null,
     scanToken: 0,
     httpHeaders: { loading: true, xRobotsTag: '', status: null, unavailable: false },
     data: null
@@ -273,6 +281,199 @@
     `;
   }
 
+  function renderVitalsInner(v) {
+    if (!v || !v.metrics) return '';
+    const m = v.metrics;
+    const activeDetail = state.selectedVital ? m[state.selectedVital] : null;
+    const pillTone =
+      v.overallTone === 'ok'
+        ? 'lens-pill--ok'
+        : v.overallTone === 'warn'
+        ? 'lens-pill--warn'
+        : v.overallTone === 'err'
+        ? 'lens-pill--err'
+        : 'lens-pill--idle';
+
+    const tiles = ['lcp', 'cls', 'inp']
+      .map((key) => {
+        const item = m[key];
+        const isSel = state.selectedVital === key;
+        return `
+          <button
+            class="lens-vital ${isSel ? 'is-selected' : ''}"
+            type="button"
+            data-vital-key="${key}"
+            title="Click to inspect ${item.label} threshold"
+            aria-expanded="${isSel ? 'true' : 'false'}"
+          >
+            <div class="lens-vital-head">
+              <span class="lens-vital-name">${item.label}</span>
+              <span class="lens-vital-dot lens-vital-dot--${item.tone}"></span>
+            </div>
+            <div class="lens-vital-val">${escapeHtml(item.val)}</div>
+            <div class="lens-vital-sub">${escapeHtml(item.sub)}</div>
+          </button>
+        `;
+      })
+      .join('');
+
+    const detailHtml = activeDetail
+      ? `
+        <div class="lens-vital-detail">
+          <span><strong>${activeDetail.label}:</strong> ${escapeHtml(activeDetail.detail)}</span>
+          <span class="lens-vital-target">${escapeHtml(activeDetail.target)}</span>
+        </div>
+      `
+      : '';
+
+    return `
+      <div class="lens-section-head">
+        <span class="lens-section-label">Core Web Vitals</span>
+        <span class="lens-pill ${pillTone}">
+          <span class="lens-pill-dot"></span>${escapeHtml(v.overallLabel)}
+        </span>
+      </div>
+      <div class="lens-vitals">${tiles}</div>
+      ${detailHtml}
+    `;
+  }
+
+  function renderVitalsSection(v) {
+    if (!v || !v.metrics) return '';
+    return `
+      <section class="lens-panel-enter" id="lens-vitals-section">
+        ${renderVitalsInner(v)}
+      </section>
+    `;
+  }
+
+  function refreshVitalsSectionInPlace() {
+    if (state.activeTab !== 'overview' || !state.data?.vitals) return;
+    const sec = shadow.getElementById('lens-vitals-section');
+    if (!sec) return;
+    sec.innerHTML = renderVitalsInner(state.data.vitals);
+    bindVitalEvents(sec);
+  }
+
+  function bindVitalEvents(containerEl) {
+    containerEl.querySelectorAll('[data-vital-key]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.vitalKey;
+        state.selectedVital = state.selectedVital === key ? null : key;
+        refreshVitalsSectionInPlace();
+      });
+    });
+  }
+
+  function buildAuditSummaryMarkdown(d) {
+    const missingAltCount = d.images.filter((i) => i.missingAlt).length;
+    const h1Count = d.headings.filter((h) => h.level === 1).length;
+    const skippedCount = d.headings.filter((h) => h.skipped).length;
+    const externalCount = d.links.filter((l) => l.external).length;
+    const internalCount = d.links.length - externalCount;
+    const nofollowCount = d.links.filter((l) => l.nofollow).length;
+    const weakAnchorCount = d.links.filter((l) => l.weakAnchor).length;
+
+    const indexStatus =
+      d.isNoindex || isHeaderNoindex()
+        ? 'Noindex'
+        : d.canonicalStatus === 'other'
+        ? 'Canonicalized (points to another URL)'
+        : 'Indexable';
+
+    const titleStatus =
+      d.title.length === 0
+        ? 'Missing'
+        : d.title.length < 30
+        ? 'Short'
+        : d.title.length > 60
+        ? 'Long'
+        : 'Good';
+    const descStatus =
+      d.description.length === 0
+        ? 'Missing'
+        : d.description.length < 70
+        ? 'Short'
+        : d.description.length > 155
+        ? 'Long'
+        : 'Good';
+
+    const r = d.readability;
+    const readabilityLine =
+      r && !r.tooShort
+        ? `Grade ${r.grade} (${r.label} · Ease ${r.ease}/100 · ${r.wps} words/sentence)`
+        : 'Too short to score (< 30 words)';
+
+    const v = d.vitals;
+    const vitalsLine =
+      v && v.metrics
+        ? `LCP ${v.metrics.lcp.val} · CLS ${v.metrics.cls.val} · INP ${v.metrics.inp.val} (${v.overallLabel})`
+        : 'Unavailable';
+
+    const canonicalText =
+      d.canonicalStatus === 'self'
+        ? `Self (${d.canonical})`
+        : d.canonicalStatus === 'other'
+        ? `Different URL (${d.canonical})`
+        : 'Missing';
+
+    const schemaTypes = d.schemas.length
+      ? d.schemas.map((s) => s.type).join(', ')
+      : 'None detected';
+
+    const flags = [];
+    if (d.isNoindex || isHeaderNoindex()) flags.push('Page is set to `noindex`');
+    if (d.canonicalStatus === 'missing') flags.push('Missing canonical tag');
+    if (d.canonicalStatus === 'other') flags.push('Canonical points to a different URL');
+    if (d.title.length === 0) flags.push('Missing `<title>`');
+    else if (d.title.length > 60) flags.push(`Title is long (${d.title.length} chars)`);
+    if (d.description.length === 0) flags.push('Missing meta description');
+    else if (d.description.length > 155) flags.push(`Meta description is long (${d.description.length} chars)`);
+    if (h1Count === 0) flags.push('No H1 heading found');
+    else if (h1Count > 1) flags.push(`Multiple H1 headings (${h1Count})`);
+    if (skippedCount > 0) flags.push(`Skipped heading levels (${skippedCount})`);
+    if (missingAltCount > 0) flags.push(`${missingAltCount} image${missingAltCount > 1 ? 's' : ''} missing alt text`);
+    if (!d.og.image) flags.push('Missing `og:image`');
+    if (weakAnchorCount > 0) flags.push(`${weakAnchorCount} vague link anchor${weakAnchorCount > 1 ? 's' : ''}`);
+    if (v?.metrics?.lcp?.tone === 'warn' || v?.metrics?.lcp?.tone === 'err') {
+      flags.push(`Slow LCP (${v.metrics.lcp.val})`);
+    }
+    if (v?.metrics?.cls?.tone === 'warn' || v?.metrics?.cls?.tone === 'err') {
+      flags.push(`Layout shift detected (CLS ${v.metrics.cls.val})`);
+    }
+    if (v?.metrics?.inp?.tone === 'warn' || v?.metrics?.inp?.tone === 'err') {
+      flags.push(`Sluggish INP (${v.metrics.inp.val})`);
+    }
+
+    const lines = [
+      `## SEO Audit — ${d.domain}`,
+      `- **URL:** ${d.url}`,
+      `- **Status:** ${indexStatus}`,
+      '',
+      '### Metadata',
+      `- **Title (${d.title.length}/60 · ${titleStatus}):** ${d.title || 'Not set'}`,
+      `- **Description (${d.description.length}/155 · ${descStatus}):** ${d.description || 'Not set'}`,
+      `- **Canonical:** ${canonicalText}`,
+      `- **Robots:** ${d.robots}`,
+      `- **X-Robots-Tag:** ${formatXRobotsValue(state.httpHeaders)}`,
+      `- **Structured Data:** ${schemaTypes}`,
+      '',
+      '### Content & Performance',
+      `- **Words:** ${d.words.toLocaleString()} (${d.readMins} min read)`,
+      `- **Readability:** ${readabilityLine}`,
+      `- **Core Web Vitals:** ${vitalsLine}`,
+      `- **Headings:** ${d.headings.length} total (${h1Count} H1${skippedCount ? `, ${skippedCount} skipped` : ''})`,
+      `- **Images:** ${d.images.length} total (${missingAltCount} missing alt)`,
+      `- **Links:** ${d.links.length} total (${internalCount} internal, ${externalCount} external, ${nofollowCount} nofollow)`,
+      `- **Open Graph:** ${d.og.image ? 'og:image set' : 'og:image missing'}${d.og.twitterCard ? ` · ${d.og.twitterCard}` : ''}`,
+      '',
+      '### Flags',
+      ...(flags.length ? flags.map((f) => `- ${f}`) : ['- No major on-page issues detected'])
+    ];
+
+    return lines.join('\n');
+  }
+
   function renderOverview(d) {
     const titleLen = d.title.length;
     const descLen = d.description.length;
@@ -353,6 +554,8 @@
       </section>
 
       ${renderReadabilityCard(d.readability)}
+
+      ${renderVitalsSection(d.vitals)}
 
       <section class="lens-panel-enter">
         <div class="lens-section-head">
@@ -668,6 +871,8 @@
   }
 
   function bindDynamicEvents() {
+    bindVitalEvents(bodyEl);
+
     bodyEl.querySelectorAll('[data-schema-idx]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const idx = Number(btn.dataset.schemaIdx);
@@ -909,6 +1114,25 @@
     tab.addEventListener('click', () => selectTab(tab.dataset.tab));
   });
 
+  const COPY_ICON =
+    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
+  let copySummaryTimer = null;
+
+  copySummaryBtn.addEventListener('click', () => {
+    if (!state.data) return;
+    const summary = buildAuditSummaryMarkdown(state.data);
+    navigator.clipboard?.writeText(summary).catch(() => {});
+    copySummaryBtn.classList.add('is-done');
+    copySummaryBtn.innerHTML = CHECK_ICON;
+    copySummaryBtn.title = 'Copied Markdown summary!';
+    if (copySummaryTimer) clearTimeout(copySummaryTimer);
+    copySummaryTimer = setTimeout(() => {
+      copySummaryBtn.classList.remove('is-done');
+      copySummaryBtn.innerHTML = COPY_ICON;
+      copySummaryBtn.title = 'Copy Audit Summary (Markdown)';
+    }, 1400);
+  });
+
   refreshBtn.addEventListener('click', () => scanAndRender());
   closeBtn.addEventListener('click', () => hidePanel());
 
@@ -982,6 +1206,17 @@
   window.addEventListener('popstate', handleRouteChange);
   if (window.navigation && typeof window.navigation.addEventListener === 'function') {
     window.navigation.addEventListener('navigatesuccess', handleRouteChange);
+  }
+
+  // Live Core Web Vitals updates (e.g. INP measured on click, late LCP/CLS)
+  if (typeof window.__LENS_ON_VITALS_UPDATE__ === 'function') {
+    window.__LENS_ON_VITALS_UPDATE__((nextVitals) => {
+      if (!state.data) return;
+      state.data.vitals = nextVitals;
+      if (!root.classList.contains('is-hidden')) {
+        refreshVitalsSectionInPlace();
+      }
+    });
   }
 
   // Boot with Dark Mode default (or saved user preference)
