@@ -436,23 +436,21 @@
   function renderReadabilityCard(r) {
     if (!r || r.tooShort) {
       return `
-        <section class="lens-panel-enter">
-          <div class="lens-readability">
-            <div class="lens-gauge-wrap" aria-label="Readability unavailable">
-              <svg class="lens-gauge-svg" viewBox="0 0 76 44">
-                <path class="lens-gauge-track" d="M 8 39 A 30 30 0 0 1 68 39" />
-              </svg>
-              <span class="lens-gauge-val">—</span>
-            </div>
-            <div class="lens-readability-copy">
-              <div class="lens-readability-top">
-                <span class="lens-readability-title">Readability</span>
-                <span class="lens-mini-badge">Too short</span>
-              </div>
-              <p class="lens-readability-desc">Needs at least 30 words of body copy to score.</p>
-            </div>
+        <div class="lens-readability">
+          <div class="lens-gauge-wrap" aria-label="Readability unavailable">
+            <svg class="lens-gauge-svg" viewBox="0 0 76 44">
+              <path class="lens-gauge-track" d="M 8 39 A 30 30 0 0 1 68 39" />
+            </svg>
+            <span class="lens-gauge-val">—</span>
           </div>
-        </section>
+          <div class="lens-readability-copy">
+            <div class="lens-readability-top">
+              <span class="lens-readability-title">Readability</span>
+              <span class="lens-mini-badge">Too short</span>
+            </div>
+            <p class="lens-readability-desc">Needs at least 30 words of body copy to score.</p>
+          </div>
+        </div>
       `;
     }
 
@@ -464,34 +462,32 @@
       r.tone === 'warn' ? 'lens-pill--warn' : r.tone === 'err' ? 'lens-pill--err' : 'lens-pill--ok';
 
     return `
-      <section class="lens-panel-enter">
-        <div class="lens-readability">
-          <div class="lens-gauge-wrap" aria-label="Readability Grade ${r.grade}">
-            <svg class="lens-gauge-svg" viewBox="0 0 76 44">
-              <path class="lens-gauge-track" d="M 8 39 A 30 30 0 0 1 68 39" />
-              <path
-                class="lens-gauge-fill ${fillToneClass}"
-                d="M 8 39 A 30 30 0 0 1 68 39"
-                stroke-dasharray="${arcLen.toFixed(2)}"
-                stroke-dashoffset="${offset}"
-              />
-            </svg>
-            <span class="lens-gauge-val">G${r.grade}</span>
+      <div class="lens-readability">
+        <div class="lens-gauge-wrap" aria-label="Readability Grade ${r.grade}">
+          <svg class="lens-gauge-svg" viewBox="0 0 76 44">
+            <path class="lens-gauge-track" d="M 8 39 A 30 30 0 0 1 68 39" />
+            <path
+              class="lens-gauge-fill ${fillToneClass}"
+              d="M 8 39 A 30 30 0 0 1 68 39"
+              stroke-dasharray="${arcLen.toFixed(2)}"
+              stroke-dashoffset="${offset}"
+            />
+          </svg>
+          <span class="lens-gauge-val">G${r.grade}</span>
+        </div>
+        <div class="lens-readability-copy">
+          <div class="lens-readability-top">
+            <span class="lens-readability-title">${escapeHtml(r.label)}</span>
+            <span class="lens-pill ${pillToneClass}">${escapeHtml(r.pill)}</span>
           </div>
-          <div class="lens-readability-copy">
-            <div class="lens-readability-top">
-              <span class="lens-readability-title">${escapeHtml(r.label)}</span>
-              <span class="lens-pill ${pillToneClass}">${escapeHtml(r.pill)}</span>
-            </div>
-            <p class="lens-readability-desc">${escapeHtml(r.desc)}</p>
-            <div class="lens-readability-meta">
-              <span>Ease ${r.ease}/100</span>
-              <span>·</span>
-              <span>${r.wps} words / sentence</span>
-            </div>
+          <p class="lens-readability-desc">${escapeHtml(r.desc)}</p>
+          <div class="lens-readability-meta">
+            <span>Ease ${r.ease}/100</span>
+            <span>·</span>
+            <span>${r.wps} words / sentence</span>
           </div>
         </div>
-      </section>
+      </div>
     `;
   }
 
@@ -815,22 +811,26 @@
         </div>
       </section>
 
-      <section class="lens-stats lens-panel-enter">
-        <div class="lens-stat">
-          <div class="lens-stat-val">${d.words.toLocaleString()}</div>
-          <div class="lens-stat-label">Words</div>
+      <section class="lens-panel-enter">
+        <div class="lens-section-head">
+          <span class="lens-section-label">Content &amp; Readability</span>
         </div>
-        <div class="lens-stat">
-          <div class="lens-stat-val">${d.readMins} min</div>
-          <div class="lens-stat-label">Read time</div>
+        <div class="lens-stats">
+          <div class="lens-stat">
+            <div class="lens-stat-val">${d.words.toLocaleString()}</div>
+            <div class="lens-stat-label">Words</div>
+          </div>
+          <div class="lens-stat">
+            <div class="lens-stat-val">${d.readMins} min</div>
+            <div class="lens-stat-label">Read time</div>
+          </div>
+          <div class="lens-stat">
+            <div class="lens-stat-val">${missingAltCount}</div>
+            <div class="lens-stat-label">Missing alt</div>
+          </div>
         </div>
-        <div class="lens-stat">
-          <div class="lens-stat-val">${missingAltCount}</div>
-          <div class="lens-stat-label">Missing alt</div>
-        </div>
+        ${renderReadabilityCard(d.readability)}
       </section>
-
-      ${renderReadabilityCard(d.readability)}
 
       ${renderVitalsSection(d.vitals)}
 

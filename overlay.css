@@ -530,6 +530,11 @@
   grid-template-columns: repeat(3, 1fr);
   gap: var(--space-2);
 }
+
+.lens-stats + .lens-readability {
+  margin-top: var(--space-2);
+}
+
 .lens-stat {
   background: var(--surface-card);
   border: 1px solid var(--border-default);
