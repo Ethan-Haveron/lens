@@ -164,6 +164,26 @@
     }
   }
 
+  window.__LENS_FETCH_HEADERS__ = async function fetchHeaderDirectives() {
+    if (!/^https?:/i.test(window.location.href)) {
+      return { xRobotsTag: '', status: null, unavailable: true };
+    }
+    try {
+      const res = await fetch(window.location.href, {
+        method: 'HEAD',
+        credentials: 'same-origin',
+        cache: 'no-store'
+      });
+      return {
+        xRobotsTag: (res.headers.get('x-robots-tag') || '').trim(),
+        status: res.status,
+        unavailable: false
+      };
+    } catch {
+      return { xRobotsTag: '', status: null, unavailable: true };
+    }
+  };
+
   function getFaviconUrl() {
     const iconEl = document.querySelector(
       'link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]'

@@ -133,6 +133,8 @@
     linkFilter: 'all',
     highlightLinks: false,
     openSchemaIndex: null,
+    scanToken: 0,
+    httpHeaders: { loading: true, xRobotsTag: '', status: null, unavailable: false },
     data: null
   };
 
@@ -185,9 +187,19 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  function isHeaderNoindex() {
+    return /noindex/i.test(state.httpHeaders?.xRobotsTag || '');
+  }
+
+  function formatXRobotsValue(h) {
+    if (!h || h.loading) return 'Checking…';
+    if (h.unavailable) return 'Unavailable';
+    return h.xRobotsTag || 'None';
+  }
+
   function renderHeader(d) {
     domainEl.textContent = d.domain || 'local';
-    if (d.isNoindex) {
+    if (d.isNoindex || isHeaderNoindex()) {
       indexPill.className = 'lens-pill lens-pill--err';
       indexPill.innerHTML = '<span class="lens-pill-dot"></span>Noindex';
     } else if (d.canonicalStatus === 'other') {
@@ -359,6 +371,10 @@
             <div class="lens-kv-row">
               <span class="lens-kv-key">Robots</span>
               <span class="lens-kv-val">${escapeHtml(d.robots)}</span>
+            </div>
+            <div class="lens-kv-row">
+              <span class="lens-kv-key">X-Robots-Tag</span>
+              <span class="lens-kv-val" id="lens-x-robots-val">${escapeHtml(formatXRobotsValue(state.httpHeaders))}</span>
             </div>
           </div>
         </div>
@@ -731,10 +747,24 @@
 
   function scanAndRender() {
     if (typeof window.__LENS_EXTRACT__ !== 'function') return;
+    const token = ++state.scanToken;
     state.openSchemaIndex = null;
     state.data = window.__LENS_EXTRACT__();
+    state.httpHeaders = { loading: true, xRobotsTag: '', status: null, unavailable: false };
     if (state.highlightLinks) syncLinkHighlightAttributes();
     render();
+
+    if (typeof window.__LENS_FETCH_HEADERS__ === 'function') {
+      window.__LENS_FETCH_HEADERS__().then((headers) => {
+        if (token !== state.scanToken || !state.data) return;
+        state.httpHeaders = { loading: false, ...headers };
+        renderHeader(state.data);
+        const valEl = shadow.getElementById('lens-x-robots-val');
+        if (valEl) {
+          valEl.textContent = formatXRobotsValue(state.httpHeaders);
+        }
+      });
+    }
   }
 
   function hidePanel() {
