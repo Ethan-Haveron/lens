@@ -1,0 +1,72 @@
+# Lens
+
+A calm, floating on-page SEO inspector for designers and content writers.
+
+Built with zero build tools, strict design system tokens (Zinc neutrals + concentric radii), Shadow DOM isolation, and minimal Chrome permissions.
+
+---
+
+## Features
+
+- **Floating, Draggable Overlay** — Stays out of your way while you scroll and inspect live pages. Defaults to **Dark mode** with full Light mode parity (saved automatically).
+- **Overview** — Live Google SERP preview with Title and Meta Description length meters, word count, estimated reading time, canonical status (`Self` / `Different URL` / `Missing`), robots directive, quick links to `robots.txt` and `sitemap.xml`, and expandable JSON-LD schema chips.
+- **Outline** — Indented H1–H6 hierarchy with warnings for missing/multiple H1s and skipped heading levels. Click any heading to scroll to and flash it on the page, or copy the full outline as Markdown.
+- **Social** — Rendered Open Graph link-share card with actual loaded image dimensions (flags images under `1200×630`) and metadata fallback notices.
+- **Images** — Filterable thumbnail audit (`All` / `Missing Alt`) showing inline alt text and dimensions. Click any row to locate the image on the page, or export to CSV.
+- **Links** — Filter by `All`, `Internal`, `External`, or `Nofollow`, flag vague anchor text (`click here`, `read more`, etc.), toggle on-page link highlights, and export to CSV.
+
+---
+
+## Keyboard Shortcuts
+
+When Lens is open (and your cursor isn't inside an input field):
+
+| Key | Action |
+| :--- | :--- |
+| `1` – `5` | Switch between Overview, Outline, Social, Images, and Links |
+| `Esc` | Dismiss Lens |
+
+---
+
+## Project Structure
+
+lens-extension/
+├── manifest.json   # Manifest V3 config (activeTab, scripting, storage)
+├── background.js   # Toggles Lens when clicking the toolbar icon
+├── extractor.js    # On-demand DOM extractor for metadata, headings, media & links
+├── overlay.css     # Token-driven design system stylesheet (Shadow DOM isolated)
+├── overlay.js      # Shadow DOM UI, drag controller, exports & micro-interactions
+└── README.md
+
+---
+
+## Installation (Chrome / Chromium)
+
+1. Put all extension files into a single folder (e.g., `lens-extension`).
+2. Open `chrome://extensions` in Chrome.
+3. Enable **Developer mode** in the top-right corner.
+4. Click **Load unpacked** and select your `lens-extension` folder.
+5. Pin **Lens** to your browser toolbar and click the icon on any webpage.
+
+> Note: Chrome restricts extensions from running on internal pages like `chrome://` URLs and the Chrome Web Store.
+
+---
+
+## Design System Architecture
+
+All styling in `overlay.css` is driven by CSS custom properties scoped to `:host` inside the Shadow DOM:
+
+- **Color Scale:** Zinc neutral ramp (`--zinc-0` to `--zinc-950`) mapped to semantic surface, border, text, and status tokens (`--status-ok-*`, `--status-warn-*`, `--status-err-*`).
+- **Typography:** 5-step scale (`--text-2xs` at `11px` through `--text-md` at `15px`) using native system UI fonts and tabular monospace numbers.
+- **Spacing:** Strict 4px grid (`--space-1` through `--space-6`).
+- **Radii:** Concentric geometry (`--radius-panel: 16px`, `--radius-card: 10px`, `--radius-control: 6px`, `--radius-badge: 4px`).
+
+---
+
+## Permissions & Privacy
+
+Lens uses only `activeTab`, `scripting`, and `storage`.
+
+- Nothing runs in the background on pages you haven't clicked to inspect.
+- Zero analytics, zero external API calls, and zero tracking.
+- `storage` is used solely to remember your Dark/Light theme preference.

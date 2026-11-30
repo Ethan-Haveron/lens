@@ -1,0 +1,767 @@
+// Lens — Floating Shadow DOM Overlay Controller
+// Dark mode default, persistent theme via chrome.storage.local, zero host-CSS leakage.
+
+(() => {
+  const HOST_ID = 'lens-extension-host';
+  const PAGE_STYLE_ID = 'lens-page-highlight-styles';
+
+  if (document.getElementById(HOST_ID)) {
+    window.__LENS_TOGGLE__?.();
+    return;
+  }
+
+  // Inject lightweight host-page styles solely for scroll-to-element flashes & link highlights
+  if (!document.getElementById(PAGE_STYLE_ID)) {
+    const pageStyle = document.createElement('style');
+    pageStyle.id = PAGE_STYLE_ID;
+    pageStyle.textContent = `
+      .lens-page-flash {
+        outline: 2px solid #f59e0b !important;
+        outline-offset: 6px !important;
+        border-radius: 6px !important;
+        background-color: rgba(245, 158, 11, 0.16) !important;
+        transition: background-color 0.35s ease, outline-color 0.35s ease !important;
+      }
+      .lens-highlight-links a[data-lens-nofollow="true"] {
+        background: rgba(244, 63, 94, 0.16) !important;
+        outline: 1.5px dashed #e11d48 !important;
+        outline-offset: 2px !important;
+        border-radius: 3px !important;
+      }
+      .lens-highlight-links a[data-lens-ext="true"]:not([data-lens-nofollow="true"]) {
+        background: rgba(59, 130, 246, 0.14) !important;
+        outline: 1.5px solid rgba(59, 130, 246, 0.65) !important;
+        outline-offset: 2px !important;
+        border-radius: 3px !important;
+      }
+    `;
+    document.head.appendChild(pageStyle);
+  }
+
+  // Mount Shadow DOM Host
+  const host = document.createElement('div');
+  host.id = HOST_ID;
+  document.documentElement.appendChild(host);
+
+  const shadow = host.attachShadow({ mode: 'open' });
+
+  const cssLink = document.createElement('link');
+  cssLink.rel = 'stylesheet';
+  cssLink.href = chrome.runtime.getURL('overlay.css');
+  shadow.appendChild(cssLink);
+
+  const container = document.createElement('div');
+  container.innerHTML = `
+    <aside id="lens-root" data-theme="dark" role="dialog" aria-label="Lens SEO Inspector">
+      <header class="lens-header" id="lens-drag-handle">
+        <div class="lens-brand">
+          <div class="lens-mark" aria-hidden="true">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+              <circle cx="12" cy="12" r="8.5"></circle>
+              <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+          </div>
+          <div class="lens-title-wrap">
+            <span class="lens-name">Lens</span>
+            <span class="lens-domain" id="lens-domain"></span>
+          </div>
+        </div>
+
+        <div class="lens-header-actions">
+          <span class="lens-pill lens-pill--ok" id="lens-index-pill">
+            <span class="lens-pill-dot"></span>Indexable
+          </span>
+          <button class="lens-icon-btn" id="lens-refresh-btn" title="Re-scan page" aria-label="Re-scan page">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="23 4 23 10 17 10"></polyline>
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+            </svg>
+          </button>
+          <button class="lens-icon-btn" id="lens-theme-btn" title="Toggle light / dark mode" aria-label="Toggle theme">
+            <svg id="lens-theme-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></svg>
+          </button>
+          <button class="lens-icon-btn" id="lens-close-btn" title="Close (Esc)" aria-label="Close Lens">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="lens-tabs-wrap">
+        <nav class="lens-tabs" role="tablist" aria-label="Inspector views">
+          <div class="lens-tab-indicator" id="lens-tab-indicator"></div>
+          <button class="lens-tab is-active" role="tab" data-tab="overview">Overview</button>
+          <button class="lens-tab" role="tab" data-tab="outline">Outline</button>
+          <button class="lens-tab" role="tab" data-tab="social">Social</button>
+          <button class="lens-tab" role="tab" data-tab="images">Images</button>
+          <button class="lens-tab" role="tab" data-tab="links">Links</button>
+        </nav>
+      </div>
+
+      <main class="lens-body" id="lens-body"></main>
+
+      <footer class="lens-footer">
+        <span>Drag header · Click items to locate</span>
+        <span><span class="lens-kbd">1–5</span> <span class="lens-kbd">Esc</span></span>
+      </footer>
+    </aside>
+  `;
+  shadow.appendChild(container.firstElementChild);
+
+  const root = shadow.getElementById('lens-root');
+  const domainEl = shadow.getElementById('lens-domain');
+  const indexPill = shadow.getElementById('lens-index-pill');
+  const bodyEl = shadow.getElementById('lens-body');
+  const indicator = shadow.getElementById('lens-tab-indicator');
+  const tabs = Array.from(shadow.querySelectorAll('.lens-tab'));
+  const refreshBtn = shadow.getElementById('lens-refresh-btn');
+  const themeBtn = shadow.getElementById('lens-theme-btn');
+  const themeIcon = shadow.getElementById('lens-theme-icon');
+  const closeBtn = shadow.getElementById('lens-close-btn');
+  const dragHandle = shadow.getElementById('lens-drag-handle');
+
+  const state = {
+    activeTab: 'overview',
+    imgFilter: 'all',
+    linkFilter: 'all',
+    highlightLinks: false,
+    openSchemaIndex: null,
+    data: null
+  };
+
+  const SUN_ICON =
+    '<circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>';
+  const MOON_ICON =
+    '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>';
+
+  function applyTheme(theme) {
+    const resolved = theme === 'light' ? 'light' : 'dark';
+    root.setAttribute('data-theme', resolved);
+    themeIcon.innerHTML = resolved === 'dark' ? SUN_ICON : MOON_ICON;
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function flashElement(el) {
+    if (!el || !el.isConnected) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.classList.remove('lens-page-flash');
+    void el.offsetWidth;
+    el.classList.add('lens-page-flash');
+    setTimeout(() => el.classList.remove('lens-page-flash'), 1500);
+  }
+
+  function meterClass(len, min, max) {
+    if (len === 0 || len > max + 12) return 'lens-meter-fill--err';
+    if (len < min || len > max) return 'lens-meter-fill--warn';
+    return '';
+  }
+
+  function downloadCsv(filename, headers, rows) {
+    const csvEscape = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const lines = [
+      headers.map(csvEscape).join(','),
+      ...rows.map((r) => r.map(csvEscape).join(','))
+    ];
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function renderHeader(d) {
+    domainEl.textContent = d.domain || 'local';
+    if (d.isNoindex) {
+      indexPill.className = 'lens-pill lens-pill--err';
+      indexPill.innerHTML = '<span class="lens-pill-dot"></span>Noindex';
+    } else if (d.canonicalStatus === 'other') {
+      indexPill.className = 'lens-pill lens-pill--warn';
+      indexPill.innerHTML = '<span class="lens-pill-dot"></span>Canonicalized';
+    } else {
+      indexPill.className = 'lens-pill lens-pill--ok';
+      indexPill.innerHTML = '<span class="lens-pill-dot"></span>Indexable';
+    }
+  }
+
+  function renderOverview(d) {
+    const titleLen = d.title.length;
+    const descLen = d.description.length;
+    const titlePct = Math.min(100, Math.round((titleLen / 65) * 100));
+    const descPct = Math.min(100, Math.round((descLen / 160) * 100));
+    const missingAltCount = d.images.filter((i) => i.missingAlt).length;
+
+    const canonicalBadge =
+      d.canonicalStatus === 'self'
+        ? '<span class="lens-mini-badge lens-mini-badge--ok">Self</span>'
+        : d.canonicalStatus === 'other'
+        ? '<span class="lens-mini-badge lens-mini-badge--warn">Different URL</span>'
+        : '<span class="lens-mini-badge lens-mini-badge--err">Missing</span>';
+
+    const schemaChips = d.schemas
+      .map(
+        (s, idx) => `
+        <button class="lens-chip ${state.openSchemaIndex === idx ? 'is-active' : ''}" data-schema-idx="${idx}">
+          ${escapeHtml(s.type)}
+        </button>
+      `
+      )
+      .join('');
+
+    const schemaViewer =
+      state.openSchemaIndex !== null && d.schemas[state.openSchemaIndex]
+        ? `<pre class="lens-json-box">${escapeHtml(d.schemas[state.openSchemaIndex].json)}</pre>`
+        : '';
+
+    return `
+      <section class="lens-panel-enter">
+        <div class="lens-section-head">
+          <span class="lens-section-label">Google SERP Preview</span>
+        </div>
+        <div class="lens-card">
+          <div class="serp-site">
+            <img class="serp-favicon" src="${escapeHtml(d.favicon)}" alt="" />
+            <span class="serp-url">${escapeHtml(d.displayUrl)}</span>
+          </div>
+          <p class="serp-title">${escapeHtml(d.title || 'Untitled page')}</p>
+          <p class="serp-desc">${escapeHtml(d.description || 'No meta description found on this page.')}</p>
+          <div class="lens-meters">
+            <div>
+              <div class="lens-meter-row">
+                <span class="lens-meter-label">Title</span>
+                <span class="lens-meter-val">${titleLen} / 60</span>
+              </div>
+              <div class="lens-meter-track">
+                <div class="lens-meter-fill ${meterClass(titleLen, 30, 60)}" style="width:${titlePct}%"></div>
+              </div>
+            </div>
+            <div>
+              <div class="lens-meter-row">
+                <span class="lens-meter-label">Description</span>
+                <span class="lens-meter-val">${descLen} / 155</span>
+              </div>
+              <div class="lens-meter-track">
+                <div class="lens-meter-fill ${meterClass(descLen, 70, 155)}" style="width:${descPct}%"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="lens-stats lens-panel-enter">
+        <div class="lens-stat">
+          <div class="lens-stat-val">${d.words.toLocaleString()}</div>
+          <div class="lens-stat-label">Words</div>
+        </div>
+        <div class="lens-stat">
+          <div class="lens-stat-val">${d.readMins} min</div>
+          <div class="lens-stat-label">Read time</div>
+        </div>
+        <div class="lens-stat">
+          <div class="lens-stat-val">${missingAltCount}</div>
+          <div class="lens-stat-label">Missing alt</div>
+        </div>
+      </section>
+
+      <section class="lens-panel-enter">
+        <div class="lens-section-head">
+          <span class="lens-section-label">Index &amp; Technical</span>
+          <div class="lens-chip-row">
+            <a class="lens-chip" href="${escapeHtml(d.origin)}/robots.txt" target="_blank" rel="noopener">robots.txt</a>
+            <a class="lens-chip" href="${escapeHtml(d.origin)}/sitemap.xml" target="_blank" rel="noopener">sitemap.xml</a>
+          </div>
+        </div>
+        <div class="lens-card">
+          <div class="lens-kv-list">
+            <div class="lens-kv-row">
+              <span class="lens-kv-key">Canonical ${canonicalBadge}</span>
+              <span class="lens-kv-val">${escapeHtml(d.canonical || 'Not set')}</span>
+            </div>
+            <div class="lens-kv-row">
+              <span class="lens-kv-key">Robots</span>
+              <span class="lens-kv-val">${escapeHtml(d.robots)}</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="lens-panel-enter">
+        <div class="lens-section-head">
+          <span class="lens-section-label">Structured Data (${d.schemas.length})</span>
+        </div>
+        <div class="lens-chip-row">
+          ${schemaChips || '<span class="lens-kv-key">No JSON-LD detected</span>'}
+        </div>
+        ${schemaViewer}
+      </section>
+    `;
+  }
+
+  function renderOutline(d) {
+    if (!d.headings.length) {
+      return '<div class="lens-empty lens-panel-enter">No headings (H1–H6) found on this page.</div>';
+    }
+
+    const skippedCount = d.headings.filter((h) => h.skipped).length;
+    const h1Count = d.headings.filter((h) => h.level === 1).length;
+    const warnings = [];
+    if (h1Count === 0) warnings.push('No H1 heading found.');
+    if (h1Count > 1) warnings.push(`Found ${h1Count} H1 tags — keep one primary H1.`);
+    if (skippedCount > 0) {
+      warnings.push(`Skipped heading level (${skippedCount} place${skippedCount > 1 ? 's' : ''}).`);
+    }
+
+    const warningHtml = warnings.length
+      ? `<div class="lens-callout lens-callout--warn">${escapeHtml(warnings.join(' '))}</div>`
+      : '';
+
+    const items = d.headings
+      .map(
+        (h, idx) => `
+        <div class="lens-heading-item" data-level="${h.level}" data-heading-idx="${idx}" title="Click to scroll to heading">
+          <span class="lens-tag-badge ${h.level === 1 ? 'lens-tag-badge--h1' : ''}">${h.tag}</span>
+          <span class="lens-heading-text">${escapeHtml(h.text)}</span>
+          ${h.skipped ? '<span class="lens-mini-badge lens-mini-badge--warn">Skipped</span>' : ''}
+        </div>
+      `
+      )
+      .join('');
+
+    return `
+      <section class="lens-panel-enter">
+        <div class="lens-section-head">
+          <span class="lens-section-label">Document Outline (${d.headings.length})</span>
+          <button class="lens-btn" id="lens-copy-outline">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <span>Copy Markdown</span>
+          </button>
+        </div>
+        ${warningHtml}
+        <div class="lens-card lens-card--tight">
+          <div class="lens-outline-list">${items}</div>
+        </div>
+      </section>
+    `;
+  }
+
+  function renderSocial(d) {
+    const ogTitle = d.og.title || d.title || 'Untitled page';
+    const ogDesc = d.og.description || d.description || 'No description available.';
+    const dims = d.og.width && d.og.height ? `${d.og.width} × ${d.og.height}` : '';
+
+    const mediaHtml = d.og.image
+      ? `<img id="lens-og-img" src="${escapeHtml(d.og.image)}" alt="" /><span class="social-dim-badge" id="lens-og-dim">${escapeHtml(dims || 'Loading…')}</span>`
+      : '<span class="social-media-empty">No og:image set</span>';
+
+    const missingNotes = [];
+    if (!d.og.image) missingNotes.push('Missing og:image — shares will render without a hero card.');
+    if (!d.og.title || !d.og.description) {
+      missingNotes.push('Missing OG title/description — platforms will fall back to page metadata.');
+    }
+
+    const calloutHtml = missingNotes.length
+      ? `<div class="lens-callout lens-callout--warn">${escapeHtml(missingNotes.join(' '))}</div>`
+      : '';
+
+    return `
+      <section class="lens-panel-enter">
+        <div class="lens-section-head">
+          <span class="lens-section-label">Link Share Preview</span>
+          <span class="lens-pill ${d.og.twitterCard ? 'lens-pill--ok' : 'lens-pill--warn'}">
+            <span class="lens-pill-dot"></span>${escapeHtml(d.og.twitterCard || 'No card tag')}
+          </span>
+        </div>
+        <div class="social-preview">
+          <div class="social-media">${mediaHtml}</div>
+          <div class="social-meta">
+            <div class="social-domain">${escapeHtml(d.domain)}</div>
+            <div class="social-title">${escapeHtml(ogTitle)}</div>
+            <div class="social-desc">${escapeHtml(ogDesc)}</div>
+          </div>
+        </div>
+        ${calloutHtml}
+      </section>
+
+      <section class="lens-panel-enter">
+        <div class="lens-section-head">
+          <span class="lens-section-label">Open Graph Tags</span>
+        </div>
+        <div class="lens-card">
+          <div class="lens-kv-list">
+            <div class="lens-kv-row">
+              <span class="lens-kv-key">og:title</span>
+              <span class="lens-kv-val">${escapeHtml(d.og.title || 'Fallback to <title>')}</span>
+            </div>
+            <div class="lens-kv-row">
+              <span class="lens-kv-key">og:description</span>
+              <span class="lens-kv-val">${escapeHtml(d.og.description || 'Fallback to meta description')}</span>
+            </div>
+            <div class="lens-kv-row">
+              <span class="lens-kv-key">og:image</span>
+              <span class="lens-kv-val">${escapeHtml(d.og.image || 'Missing')}</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    `;
+  }
+
+  function renderImages(d) {
+    if (!d.images.length) {
+      return '<div class="lens-empty lens-panel-enter">No images found on this page.</div>';
+    }
+
+    const missingCount = d.images.filter((i) => i.missingAlt).length;
+    const filtered = state.imgFilter === 'missing' ? d.images.filter((i) => i.missingAlt) : d.images;
+
+    const rows = filtered.length
+      ? filtered
+          .map((img) => {
+            const origIdx = d.images.indexOf(img);
+            const altBlock = img.missingAlt
+              ? `<span class="lens-mini-badge lens-mini-badge--err">${img.hasAltAttr ? 'Empty alt=""' : 'Missing alt'}</span>`
+              : `<div class="lens-img-alt">${escapeHtml(img.alt)}</div>`;
+            return `
+              <div class="lens-img-row" data-img-idx="${origIdx}" title="Click to locate image">
+                <img class="lens-img-thumb" src="${escapeHtml(img.src)}" alt="" loading="lazy" />
+                <div class="lens-img-info">
+                  ${altBlock}
+                  <div class="lens-img-meta">
+                    <span>${img.width}×${img.height}</span>
+                    <span>·</span>
+                    <span>Click to locate</span>
+                  </div>
+                </div>
+              </div>
+            `;
+          })
+          .join('')
+      : '<div class="lens-empty">Every image on this page has alt text.</div>';
+
+    return `
+      <section class="lens-panel-enter">
+        <div class="lens-section-head">
+          <span class="lens-section-label">Images (${d.images.length})</span>
+          <button class="lens-btn" id="lens-export-images">Export CSV</button>
+        </div>
+        <div class="lens-chip-row" style="margin-bottom: var(--space-2-5);">
+          <button class="lens-chip ${state.imgFilter === 'all' ? 'is-active' : ''}" data-img-filter="all">All (${d.images.length})</button>
+          <button class="lens-chip ${state.imgFilter === 'missing' ? 'is-active' : ''}" data-img-filter="missing">Missing Alt (${missingCount})</button>
+        </div>
+        <div class="lens-img-list">${rows}</div>
+      </section>
+    `;
+  }
+
+  function renderLinks(d) {
+    if (!d.links.length) {
+      return '<div class="lens-empty lens-panel-enter">No links found on this page.</div>';
+    }
+
+    const internalCount = d.links.filter((l) => !l.external).length;
+    const externalCount = d.links.filter((l) => l.external).length;
+    const nofollowCount = d.links.filter((l) => l.nofollow).length;
+
+    const filtered = d.links.filter((l) => {
+      if (state.linkFilter === 'internal') return !l.external;
+      if (state.linkFilter === 'external') return l.external;
+      if (state.linkFilter === 'nofollow') return l.nofollow;
+      return true;
+    });
+
+    const rows = filtered.length
+      ? filtered
+          .map(
+            (link) => `
+          <div class="lens-link-row">
+            <div class="lens-link-top">
+              <span class="lens-link-anchor">${escapeHtml(link.anchor)}</span>
+              <div class="lens-badges">
+                <span class="lens-mini-badge">${link.external ? 'Ext' : 'Int'}</span>
+                ${link.nofollow ? '<span class="lens-mini-badge lens-mini-badge--err">Nofollow</span>' : ''}
+                ${link.sponsored ? '<span class="lens-mini-badge lens-mini-badge--warn">Sponsored</span>' : ''}
+                ${link.weakAnchor ? '<span class="lens-mini-badge lens-mini-badge--warn">Vague</span>' : ''}
+              </div>
+            </div>
+            <div class="lens-link-href">${escapeHtml(link.href)}</div>
+          </div>
+        `
+          )
+          .join('')
+      : '<div class="lens-empty">No links match this filter.</div>';
+
+    return `
+      <section class="lens-panel-enter">
+        <div class="lens-section-head">
+          <span class="lens-section-label">Links (${d.links.length})</span>
+          <div class="lens-chip-row">
+            <button class="lens-chip ${state.highlightLinks ? 'is-active' : ''}" id="lens-highlight-links">
+              ${state.highlightLinks ? 'Highlights On' : 'Highlight'}
+            </button>
+            <button class="lens-btn" id="lens-export-links">CSV</button>
+          </div>
+        </div>
+        <div class="lens-chip-row" style="margin-bottom: var(--space-2-5);">
+          <button class="lens-chip ${state.linkFilter === 'all' ? 'is-active' : ''}" data-link-filter="all">All (${d.links.length})</button>
+          <button class="lens-chip ${state.linkFilter === 'internal' ? 'is-active' : ''}" data-link-filter="internal">Internal (${internalCount})</button>
+          <button class="lens-chip ${state.linkFilter === 'external' ? 'is-active' : ''}" data-link-filter="external">External (${externalCount})</button>
+          <button class="lens-chip ${state.linkFilter === 'nofollow' ? 'is-active' : ''}" data-link-filter="nofollow">Nofollow (${nofollowCount})</button>
+        </div>
+        <div class="lens-link-list">${rows}</div>
+      </section>
+    `;
+  }
+
+  function syncLinkHighlightAttributes() {
+    if (!state.data) return;
+    state.data.links.forEach((l) => {
+      if (!l.el || !l.el.isConnected) return;
+      if (l.external) l.el.setAttribute('data-lens-ext', 'true');
+      if (l.nofollow) l.el.setAttribute('data-lens-nofollow', 'true');
+    });
+  }
+
+  function render() {
+    const d = state.data;
+    if (!d) return;
+
+    renderHeader(d);
+
+    if (state.activeTab === 'overview') bodyEl.innerHTML = renderOverview(d);
+    if (state.activeTab === 'outline') bodyEl.innerHTML = renderOutline(d);
+    if (state.activeTab === 'social') bodyEl.innerHTML = renderSocial(d);
+    if (state.activeTab === 'images') bodyEl.innerHTML = renderImages(d);
+    if (state.activeTab === 'links') bodyEl.innerHTML = renderLinks(d);
+
+    bindDynamicEvents();
+  }
+
+  function bindDynamicEvents() {
+    bodyEl.querySelectorAll('[data-schema-idx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.schemaIdx);
+        state.openSchemaIndex = state.openSchemaIndex === idx ? null : idx;
+        render();
+      });
+    });
+
+    bodyEl.querySelectorAll('[data-heading-idx]').forEach((row) => {
+      row.addEventListener('click', () => {
+        const h = state.data.headings[Number(row.dataset.headingIdx)];
+        if (h) flashElement(h.el);
+      });
+    });
+
+    const copyBtn = shadow.getElementById('lens-copy-outline');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', () => {
+        const md = state.data.headings
+          .map((h) => `${'#'.repeat(h.level)} ${h.text}`)
+          .join('\n');
+        navigator.clipboard?.writeText(md).catch(() => {});
+        copyBtn.innerHTML =
+          '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg><span>Copied</span>';
+        setTimeout(() => {
+          if (state.activeTab === 'outline') render();
+        }, 1400);
+      });
+    }
+
+    const ogImg = shadow.getElementById('lens-og-img');
+    const ogDim = shadow.getElementById('lens-og-dim');
+    if (ogImg && ogDim) {
+      ogImg.addEventListener('load', () => {
+        if (ogImg.naturalWidth && ogImg.naturalHeight) {
+          const isSmall = ogImg.naturalWidth < 1200 || ogImg.naturalHeight < 630;
+          ogDim.textContent = `${ogImg.naturalWidth} × ${ogImg.naturalHeight}${isSmall ? ' · Small' : ''}`;
+        }
+      });
+      ogImg.addEventListener('error', () => {
+        ogDim.textContent = 'Image failed to load';
+      });
+    }
+
+    bodyEl.querySelectorAll('[data-img-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.imgFilter = btn.dataset.imgFilter;
+        render();
+      });
+    });
+
+    bodyEl.querySelectorAll('[data-img-idx]').forEach((row) => {
+      row.addEventListener('click', () => {
+        const img = state.data.images[Number(row.dataset.imgIdx)];
+        if (img) flashElement(img.el);
+      });
+    });
+
+    const exportImgsBtn = shadow.getElementById('lens-export-images');
+    if (exportImgsBtn) {
+      exportImgsBtn.addEventListener('click', () => {
+        downloadCsv(
+          `${state.data.domain}-images.csv`,
+          ['Src', 'Alt', 'Missing Alt', 'Width', 'Height'],
+          state.data.images.map((i) => [i.src, i.alt, i.missingAlt ? 'Yes' : 'No', i.width, i.height])
+        );
+      });
+    }
+
+    bodyEl.querySelectorAll('[data-link-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.linkFilter = btn.dataset.linkFilter;
+        render();
+      });
+    });
+
+    const hlBtn = shadow.getElementById('lens-highlight-links');
+    if (hlBtn) {
+      hlBtn.addEventListener('click', () => {
+        state.highlightLinks = !state.highlightLinks;
+        syncLinkHighlightAttributes();
+        document.documentElement.classList.toggle('lens-highlight-links', state.highlightLinks);
+        render();
+      });
+    }
+
+    const exportLinksBtn = shadow.getElementById('lens-export-links');
+    if (exportLinksBtn) {
+      exportLinksBtn.addEventListener('click', () => {
+        downloadCsv(
+          `${state.data.domain}-links.csv`,
+          ['Anchor', 'URL', 'Type', 'Nofollow', 'Sponsored'],
+          state.data.links.map((l) => [
+            l.anchor,
+            l.href,
+            l.external ? 'External' : 'Internal',
+            l.nofollow ? 'Yes' : 'No',
+            l.sponsored ? 'Yes' : 'No'
+          ])
+        );
+      });
+    }
+  }
+
+  function selectTab(tabName) {
+    const idx = tabs.findIndex((t) => t.dataset.tab === tabName);
+    if (idx === -1) return;
+    state.activeTab = tabName;
+    tabs.forEach((t, i) => t.classList.toggle('is-active', i === idx));
+    indicator.style.transform = `translateX(${idx * 100}%)`;
+    render();
+  }
+
+  function scanAndRender() {
+    if (typeof window.__LENS_EXTRACT__ !== 'function') return;
+    state.openSchemaIndex = null;
+    state.data = window.__LENS_EXTRACT__();
+    if (state.highlightLinks) syncLinkHighlightAttributes();
+    render();
+  }
+
+  function hidePanel() {
+    root.classList.add('is-hidden');
+  }
+
+  function showPanel() {
+    scanAndRender();
+    root.classList.remove('is-hidden');
+  }
+
+  window.__LENS_TOGGLE__ = () => {
+    if (root.classList.contains('is-hidden')) {
+      showPanel();
+    } else {
+      hidePanel();
+    }
+  };
+
+  tabs.forEach((tab) => {
+    tab.addEventListener('click', () => selectTab(tab.dataset.tab));
+  });
+
+  refreshBtn.addEventListener('click', () => scanAndRender());
+  closeBtn.addEventListener('click', () => hidePanel());
+
+  themeBtn.addEventListener('click', () => {
+    const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    applyTheme(next);
+    chrome.storage?.local?.set({ lensTheme: next });
+  });
+
+  // Keyboard shortcuts (1-5 and Esc) when not typing inside a page input
+  document.addEventListener('keydown', (e) => {
+    if (root.classList.contains('is-hidden')) return;
+    const tag = (document.activeElement?.tagName || '').toLowerCase();
+    const isTyping =
+      tag === 'input' ||
+      tag === 'textarea' ||
+      tag === 'select' ||
+      document.activeElement?.isContentEditable;
+    if (isTyping) return;
+
+    if (e.key === 'Escape') {
+      hidePanel();
+    } else if (['1', '2', '3', '4', '5'].includes(e.key)) {
+      const tab = tabs[Number(e.key) - 1];
+      if (tab) selectTab(tab.dataset.tab);
+    }
+  });
+
+  // Smooth pointer dragging
+  let dragging = false;
+  let startX = 0;
+  let startY = 0;
+  let initLeft = 0;
+  let initTop = 0;
+
+  dragHandle.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button')) return;
+    dragging = true;
+    const rect = root.getBoundingClientRect();
+    initLeft = rect.left;
+    initTop = rect.top;
+    startX = e.clientX;
+    startY = e.clientY;
+    root.style.left = `${initLeft}px`;
+    root.style.top = `${initTop}px`;
+    root.style.right = 'auto';
+    root.classList.add('is-dragging');
+    dragHandle.setPointerCapture(e.pointerId);
+  });
+
+  dragHandle.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const nextLeft = Math.max(
+      8,
+      Math.min(window.innerWidth - root.offsetWidth - 8, initLeft + (e.clientX - startX))
+    );
+    const nextTop = Math.max(
+      8,
+      Math.min(window.innerHeight - 60, initTop + (e.clientY - startY))
+    );
+    root.style.left = `${nextLeft}px`;
+    root.style.top = `${nextTop}px`;
+  });
+
+  dragHandle.addEventListener('pointerup', () => {
+    dragging = false;
+    root.classList.remove('is-dragging');
+  });
+
+  // Boot with Dark Mode default (or saved user preference)
+  applyTheme('dark');
+  chrome.storage?.local?.get(['lensTheme'], (res) => {
+    if (res?.lensTheme) applyTheme(res.lensTheme);
+  });
+  scanAndRender();
+})();

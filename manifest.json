@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "Lens",
+  "version": "1.0.0",
+  "description": "A calm, floating on-page SEO inspector for designers and writers.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
+  "action": {
+    "default_title": "Toggle Lens"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": ["overlay.css"],
+      "matches": ["<all_urls>"]
+    }
+  ]
+}
