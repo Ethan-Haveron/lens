@@ -745,8 +745,46 @@
     render();
   }
 
+  function getRouteKey() {
+    try {
+      const u = new URL(window.location.href);
+      u.hash = '';
+      return u.href;
+    } catch {
+      return window.location.href.split('#')[0];
+    }
+  }
+
+  let lastRouteKey = getRouteKey();
+  let routePollId = null;
+  let spaScanTimer = null;
+  let spaSettleTimer = null;
+
+  function clearSpaTimers() {
+    if (spaScanTimer) {
+      clearTimeout(spaScanTimer);
+      spaScanTimer = null;
+    }
+    if (spaSettleTimer) {
+      clearTimeout(spaSettleTimer);
+      spaSettleTimer = null;
+    }
+  }
+
+  function getDomSnapshot() {
+    const h1 = document.querySelector('h1');
+    return [
+      document.title || '',
+      document.querySelector('link[rel="canonical"]')?.getAttribute('href') || '',
+      document.querySelector('meta[name="description"]')?.getAttribute('content') || '',
+      h1 ? (h1.textContent || '').trim() : '',
+      document.body ? document.body.childElementCount : 0
+    ].join('|');
+  }
+
   function scanAndRender() {
     if (typeof window.__LENS_EXTRACT__ !== 'function') return;
+    lastRouteKey = getRouteKey();
     const token = ++state.scanToken;
     state.openSchemaIndex = null;
     state.data = window.__LENS_EXTRACT__();
@@ -767,13 +805,53 @@
     }
   }
 
+  function handleRouteChange() {
+    if (root.classList.contains('is-hidden')) return;
+    const nextRoute = getRouteKey();
+    if (nextRoute === lastRouteKey) return;
+    lastRouteKey = nextRoute;
+
+    clearSpaTimers();
+    // Wait briefly for SPA frameworks to swap DOM & head metadata
+    spaScanTimer = setTimeout(() => {
+      if (root.classList.contains('is-hidden')) return;
+      scanAndRender();
+      const firstSnap = getDomSnapshot();
+
+      // Catch slower async route transitions without unnecessary re-renders
+      spaSettleTimer = setTimeout(() => {
+        if (root.classList.contains('is-hidden')) return;
+        if (getDomSnapshot() !== firstSnap) {
+          scanAndRender();
+        }
+      }, 900);
+    }, 300);
+  }
+
+  function startRouteWatcher() {
+    lastRouteKey = getRouteKey();
+    if (!routePollId) {
+      routePollId = setInterval(handleRouteChange, 450);
+    }
+  }
+
+  function stopRouteWatcher() {
+    clearSpaTimers();
+    if (routePollId) {
+      clearInterval(routePollId);
+      routePollId = null;
+    }
+  }
+
   function hidePanel() {
+    stopRouteWatcher();
     root.classList.add('is-hidden');
   }
 
   function showPanel() {
-    scanAndRender();
     root.classList.remove('is-hidden');
+    scanAndRender();
+    startRouteWatcher();
   }
 
   window.__LENS_TOGGLE__ = () => {
@@ -857,10 +935,17 @@
     root.classList.remove('is-dragging');
   });
 
+  // SPA navigation listeners (complementing the active-panel URL watcher)
+  window.addEventListener('popstate', handleRouteChange);
+  if (window.navigation && typeof window.navigation.addEventListener === 'function') {
+    window.navigation.addEventListener('navigatesuccess', handleRouteChange);
+  }
+
   // Boot with Dark Mode default (or saved user preference)
   applyTheme('dark');
   chrome.storage?.local?.get(['lensTheme'], (res) => {
     if (res?.lensTheme) applyTheme(res.lensTheme);
   });
   scanAndRender();
+  startRouteWatcher();
 })();
