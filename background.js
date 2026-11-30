@@ -1,11 +1,11 @@
 // Lens — Background Service Worker (Manifest V3)
-// Clicking the toolbar icon injects Lens once per tab, then toggles it cleanly.
+// Toggles the floating overlay cleanly when the user clicks the extension icon.
 
 chrome.action.onClicked.addListener(async (tab) => {
-  if (!tab?.id || !tab.url) return;
+  if (!tab?.id) return;
 
-  // Ignore Chrome internal pages where content scripts cannot run
-  if (/^(chrome|chrome-extension|edge|about):/i.test(tab.url)) {
+  // Ignore browser internal pages where content scripts cannot run
+  if (tab.url && /^(chrome|chrome-extension|edge|about):/i.test(tab.url)) {
     return;
   }
 
@@ -13,7 +13,7 @@ chrome.action.onClicked.addListener(async (tab) => {
     const [{ result: alreadyMounted }] = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
       func: () => {
-        if (window.__LENS_TOGGLE__) {
+        if (typeof window.__LENS_TOGGLE__ === 'function') {
           window.__LENS_TOGGLE__();
           return true;
         }
@@ -30,4 +30,33 @@ chrome.action.onClicked.addListener(async (tab) => {
   } catch (err) {
     console.warn('[Lens] Could not inject into this page:', err);
   }
+});
+
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (msg?.type !== 'LENS_DOWNLOAD_IMAGE' || typeof msg.url !== 'string') {
+    return;
+  }
+
+  const url = msg.url.trim();
+  if (!/^(https?:|data:image\/)/i.test(url)) {
+    sendResponse({ ok: false, error: 'Unsupported image URL' });
+    return;
+  }
+
+  const options = { url, saveAs: false };
+  if (url.startsWith('data:image/')) {
+    const match = url.match(/^data:image\/([a-z0-9+.-]+);/i);
+    const ext = match ? match[1].replace('jpeg', 'jpg').replace('svg+xml', 'svg') : 'png';
+    options.filename = `lens-image.${ext}`;
+  }
+
+  chrome.downloads.download(options, (downloadId) => {
+    if (chrome.runtime.lastError || !downloadId) {
+      sendResponse({ ok: false, error: chrome.runtime.lastError?.message || 'Download failed' });
+    } else {
+      sendResponse({ ok: true, downloadId });
+    }
+  });
+
+  return true;
 });

@@ -439,13 +439,45 @@
     `;
   }
 
+  const DOWNLOAD_ICON =
+    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>';
+  const CHECK_ICON =
+    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+
+  function triggerImageDownload(url, btn) {
+    if (!url) return;
+    const markDone = () => {
+      if (!btn) return;
+      const originalHtml = btn.innerHTML;
+      btn.classList.add('is-done');
+      btn.innerHTML = btn.dataset.doneLabel ? `${CHECK_ICON}<span>Saved</span>` : CHECK_ICON;
+      setTimeout(() => {
+        if (!btn.isConnected) return;
+        btn.classList.remove('is-done');
+        btn.innerHTML = originalHtml;
+      }, 1300);
+    };
+
+    try {
+      chrome.runtime.sendMessage({ type: 'LENS_DOWNLOAD_IMAGE', url }, (res) => {
+        if (chrome.runtime.lastError || !res?.ok) {
+          window.open(url, '_blank', 'noopener');
+          return;
+        }
+        markDone();
+      });
+    } catch {
+      window.open(url, '_blank', 'noopener');
+    }
+  }
+
   function renderSocial(d) {
     const ogTitle = d.og.title || d.title || 'Untitled page';
     const ogDesc = d.og.description || d.description || 'No description available.';
     const dims = d.og.width && d.og.height ? `${d.og.width} × ${d.og.height}` : '';
 
     const mediaHtml = d.og.image
-      ? `<img id="lens-og-img" src="${escapeHtml(d.og.image)}" alt="" /><span class="social-dim-badge" id="lens-og-dim">${escapeHtml(dims || 'Loading…')}</span>`
+      ? `<img id="lens-og-img" src="${escapeHtml(d.og.image)}" alt="" /><span class="social-dim-badge" id="lens-og-dim">${escapeHtml(dims || 'Loading…')}</span><button class="social-download-btn" type="button" data-download-url="${escapeHtml(d.og.image)}" data-done-label="true" title="Download og:image" aria-label="Download og:image">${DOWNLOAD_ICON}<span>Download</span></button>`
       : '<span class="social-media-empty">No og:image set</span>';
 
     const missingNotes = [];
@@ -516,6 +548,9 @@
             const altBlock = img.missingAlt
               ? `<span class="lens-mini-badge lens-mini-badge--err">${img.hasAltAttr ? 'Empty alt=""' : 'Missing alt'}</span>`
               : `<div class="lens-img-alt">${escapeHtml(img.alt)}</div>`;
+            const downloadBtn = img.src
+              ? `<button class="lens-icon-btn lens-img-download" type="button" data-download-url="${escapeHtml(img.src)}" title="Download image" aria-label="Download image">${DOWNLOAD_ICON}</button>`
+              : '';
             return `
               <div class="lens-img-row" data-img-idx="${origIdx}" title="Click to locate image">
                 <img class="lens-img-thumb" src="${escapeHtml(img.src)}" alt="" loading="lazy" />
@@ -527,6 +562,7 @@
                     <span>Click to locate</span>
                   </div>
                 </div>
+                ${downloadBtn}
               </div>
             `;
           })
@@ -680,6 +716,13 @@
       btn.addEventListener('click', () => {
         state.imgFilter = btn.dataset.imgFilter;
         render();
+      });
+    });
+
+    bodyEl.querySelectorAll('[data-download-url]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        triggerImageDownload(btn.dataset.downloadUrl, btn);
       });
     });
 

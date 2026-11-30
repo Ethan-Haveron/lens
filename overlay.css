@@ -799,6 +799,39 @@
   backdrop-filter: blur(8px);
   font-variant-numeric: tabular-nums;
 }
+.social-download-btn {
+  position: absolute;
+  bottom: var(--space-2);
+  right: var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-control);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(9, 9, 11, 0.76);
+  color: #ffffff;
+  backdrop-filter: blur(10px);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+.social-download-btn:hover {
+  background: rgba(9, 9, 11, 0.92);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+.social-download-btn:active { transform: scale(0.96); }
+.social-download-btn.is-done {
+  color: #34d399;
+  border-color: rgba(16, 185, 129, 0.45);
+}
 .social-meta {
   padding: var(--space-2-5) var(--space-3);
   border-top: 1px solid var(--border-subtle);
@@ -832,6 +865,7 @@
 }
 .lens-img-row {
   display: flex;
+  align-items: center;
   gap: var(--space-2-5);
   padding: var(--space-2);
   border-radius: var(--radius-card);
@@ -843,6 +877,20 @@
 .lens-img-row:hover {
   border-color: var(--border-strong);
   background: var(--surface-hover);
+}
+.lens-img-download {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+.lens-img-row:hover .lens-img-download {
+  color: var(--text-secondary);
+}
+.lens-img-download:hover {
+  color: var(--text-primary);
+  background: var(--surface-muted);
+}
+.lens-img-download.is-done {
+  color: var(--status-ok-fg);
 }
 .lens-img-thumb {
   width: 52px;
