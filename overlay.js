@@ -236,12 +236,6 @@
     return { cls: 'ok', label: 'Fits cleanly' };
   }
 
-  function autoGrowTextarea(el) {
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight}px`;
-  }
-
   function getActiveSerpValues(d) {
     return {
       title: state.serpDraft.title !== null ? state.serpDraft.title : d.title || '',
@@ -323,14 +317,10 @@
     const descEl = shadow.getElementById('lens-serp-desc-input');
     if (!titleEl || !descEl) return;
 
-    autoGrowTextarea(titleEl);
-    autoGrowTextarea(descEl);
-
     titleEl.addEventListener('input', () => {
       const cleaned = titleEl.value.replace(/\n/g, ' ');
       if (titleEl.value !== cleaned) titleEl.value = cleaned;
       state.serpDraft.title = cleaned;
-      autoGrowTextarea(titleEl);
       updateSerpCardInPlace();
     });
 
@@ -338,7 +328,6 @@
       const cleaned = descEl.value.replace(/\n/g, ' ');
       if (descEl.value !== cleaned) descEl.value = cleaned;
       state.serpDraft.desc = cleaned;
-      autoGrowTextarea(descEl);
       updateSerpCardInPlace();
     });
 
@@ -358,8 +347,6 @@
         state.serpDraft = { title: null, desc: null };
         titleEl.value = state.data.title || '';
         descEl.value = state.data.description || '';
-        autoGrowTextarea(titleEl);
-        autoGrowTextarea(descEl);
         updateSerpCardInPlace();
       });
     }

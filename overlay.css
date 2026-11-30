@@ -379,6 +379,7 @@
   font-family: var(--font-sans);
   padding: 0;
   margin: 0;
+  field-sizing: content;
 }
 .serp-inline-input::placeholder {
   color: var(--text-muted);
@@ -390,11 +391,13 @@
   line-height: var(--leading-tight);
   color: var(--serp-title);
   letter-spacing: -0.01em;
+  min-height: 1lh;
 }
 .serp-inline-input--desc {
   font-size: var(--text-xs);
   line-height: var(--leading-normal);
   color: var(--text-secondary);
+  min-height: 2lh;
 }
 .serp-cut-preview {
   margin-top: var(--space-1-5);
