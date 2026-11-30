@@ -17,7 +17,7 @@
   },
   "web_accessible_resources": [
     {
-      "resources": ["overlay.css"],
+      "resources": ["tokens.css", "overlay.css"],
       "matches": ["<all_urls>"]
     }
   ]

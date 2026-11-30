@@ -50,6 +50,11 @@
 
   const shadow = host.attachShadow({ mode: 'open' });
 
+  const tokensLink = document.createElement('link');
+  tokensLink.rel = 'stylesheet';
+  tokensLink.href = chrome.runtime.getURL('tokens.css');
+  shadow.appendChild(tokensLink);
+
   const cssLink = document.createElement('link');
   cssLink.rel = 'stylesheet';
   cssLink.href = chrome.runtime.getURL('overlay.css');
@@ -141,6 +146,8 @@
     highlightLinks: false,
     openSchemaIndex: null,
     selectedVital: 'lcp',
+    serpDevice: 'desktop',
+    serpDraft: { title: null, desc: null },
     scanToken: 0,
     httpHeaders: { loading: true, xRobotsTag: '', status: null, unavailable: false },
     data: null
@@ -178,6 +185,213 @@
     if (len === 0 || len > max + 12) return 'lens-meter-fill--err';
     if (len < min || len > max) return 'lens-meter-fill--warn';
     return '';
+  }
+
+  // True SERP Pixel Measurement (Canvas 2D — Arial 20px title, Arial 14px description)
+  const SERP_LIMITS = {
+    desktop: { titleMax: 580, titleMin: 280, descMax: 920, descMin: 400 },
+    mobile: { titleMax: 540, titleMin: 260, descMax: 680, descMin: 340 }
+  };
+  const SERP_TITLE_FONT = '400 20px Arial, sans-serif';
+  const SERP_DESC_FONT = '400 14px Arial, sans-serif';
+  const serpMeasureCtx = document.createElement('canvas').getContext('2d');
+
+  function measureSerpPx(text, font) {
+    if (!serpMeasureCtx) return (text || '').length * (font.includes('20px') ? 10 : 6);
+    serpMeasureCtx.font = font;
+    return Math.round(serpMeasureCtx.measureText(text || '').width);
+  }
+
+  function splitAtPixelLimit(text, maxPx, font) {
+    const clean = (text || '').trim();
+    const totalPx = measureSerpPx(clean, font);
+    if (totalPx <= maxPx) {
+      return { visible: clean, cut: '', truncated: false, totalPx };
+    }
+    const ellipsisPx = measureSerpPx(' ...', font);
+    const budget = Math.max(0, maxPx - ellipsisPx);
+    let lo = 0;
+    let hi = clean.length;
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      if (measureSerpPx(clean.slice(0, mid), font) <= budget) lo = mid;
+      else hi = mid - 1;
+    }
+    let cutIdx = lo;
+    const lastSpace = clean.lastIndexOf(' ', lo);
+    if (lastSpace > lo * 0.72) cutIdx = lastSpace;
+    return {
+      visible: clean.slice(0, cutIdx).trimEnd(),
+      cut: clean.slice(cutIdx).trimStart(),
+      truncated: true,
+      totalPx
+    };
+  }
+
+  function serpMeterState(px, minPx, maxPx) {
+    if (px === 0) return { cls: 'err', label: 'Missing' };
+    if (px > maxPx) return { cls: 'err', label: `+${px - maxPx}px cut` };
+    if (px < minPx) return { cls: 'warn', label: 'Short' };
+    if (px > maxPx * 0.92) return { cls: 'warn', label: 'Tight fit' };
+    return { cls: 'ok', label: 'Fits cleanly' };
+  }
+
+  function autoGrowTextarea(el) {
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }
+
+  function getActiveSerpValues(d) {
+    return {
+      title: state.serpDraft.title !== null ? state.serpDraft.title : d.title || '',
+      desc: state.serpDraft.desc !== null ? state.serpDraft.desc : d.description || ''
+    };
+  }
+
+  function buildSerpCutBannerHtml(tSplit, dSplit) {
+    const cuts = [];
+    if (tSplit.truncated) {
+      cuts.push(`<strong>Title cut:</strong> <span class="serp-cut-strike">${escapeHtml(tSplit.cut)}</span>`);
+    }
+    if (dSplit.truncated) {
+      cuts.push(`<strong>Desc cut:</strong> <span class="serp-cut-strike">${escapeHtml(dSplit.cut)}</span>`);
+    }
+    return cuts.join('<br/>');
+  }
+
+  function updateSerpCardInPlace() {
+    if (!state.data || state.activeTab !== 'overview') return;
+    const d = state.data;
+    const lim = SERP_LIMITS[state.serpDevice] || SERP_LIMITS.desktop;
+    const { title, desc } = getActiveSerpValues(d);
+    const tSplit = splitAtPixelLimit(title, lim.titleMax, SERP_TITLE_FONT);
+    const dSplit = splitAtPixelLimit(desc, lim.descMax, SERP_DESC_FONT);
+    const isDirty = title !== (d.title || '') || desc !== (d.description || '');
+
+    const card = shadow.getElementById('lens-serp-card');
+    if (!card) return;
+    card.classList.toggle('is-dirty', isDirty);
+
+    const draftTag = shadow.getElementById('lens-serp-draft-tag');
+    if (draftTag) draftTag.hidden = !isDirty;
+
+    const actions = shadow.getElementById('lens-serp-actions');
+    if (actions) actions.hidden = !isDirty;
+
+    const hint = shadow.getElementById('lens-serp-hint');
+    if (hint) hint.hidden = isDirty;
+
+    const cutBanner = shadow.getElementById('lens-serp-cut-banner');
+    if (cutBanner) {
+      const cutHtml = buildSerpCutBannerHtml(tSplit, dSplit);
+      cutBanner.hidden = !cutHtml;
+      cutBanner.innerHTML = cutHtml;
+    }
+
+    const applyMeter = (kind, split, maxPx, minPx, len) => {
+      const st = serpMeterState(split.totalPx, minPx, maxPx);
+      const pct = Math.min(100, Math.round((split.totalPx / maxPx) * 100));
+      const pxEl = shadow.getElementById(`lens-serp-${kind}-px`);
+      const barEl = shadow.getElementById(`lens-serp-${kind}-bar`);
+      const charsEl = shadow.getElementById(`lens-serp-${kind}-chars`);
+      const statusEl = shadow.getElementById(`lens-serp-${kind}-status`);
+
+      if (pxEl) {
+        pxEl.textContent = `${split.totalPx} / ${maxPx}px`;
+        pxEl.className = `lens-meter-val ${
+          st.cls === 'err' ? 'lens-meter-val--err' : st.cls === 'warn' ? 'lens-meter-val--warn' : ''
+        }`;
+      }
+      if (barEl) {
+        barEl.style.width = `${pct}%`;
+        barEl.className = `lens-meter-fill ${
+          st.cls === 'err' ? 'lens-meter-fill--err' : st.cls === 'warn' ? 'lens-meter-fill--warn' : ''
+        }`;
+      }
+      if (charsEl) charsEl.textContent = `${len} chars`;
+      if (statusEl) statusEl.textContent = st.label;
+    };
+
+    applyMeter('title', tSplit, lim.titleMax, lim.titleMin, title.length);
+    applyMeter('desc', dSplit, lim.descMax, lim.descMin, desc.length);
+  }
+
+  function bindSerpEvents() {
+    if (!state.data) return;
+    const titleEl = shadow.getElementById('lens-serp-title-input');
+    const descEl = shadow.getElementById('lens-serp-desc-input');
+    if (!titleEl || !descEl) return;
+
+    autoGrowTextarea(titleEl);
+    autoGrowTextarea(descEl);
+
+    titleEl.addEventListener('input', () => {
+      const cleaned = titleEl.value.replace(/\n/g, ' ');
+      if (titleEl.value !== cleaned) titleEl.value = cleaned;
+      state.serpDraft.title = cleaned;
+      autoGrowTextarea(titleEl);
+      updateSerpCardInPlace();
+    });
+
+    descEl.addEventListener('input', () => {
+      const cleaned = descEl.value.replace(/\n/g, ' ');
+      if (descEl.value !== cleaned) descEl.value = cleaned;
+      state.serpDraft.desc = cleaned;
+      autoGrowTextarea(descEl);
+      updateSerpCardInPlace();
+    });
+
+    shadow.querySelectorAll('[data-serp-device]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.serpDevice = btn.dataset.serpDevice === 'mobile' ? 'mobile' : 'desktop';
+        shadow.querySelectorAll('[data-serp-device]').forEach((b) => {
+          b.classList.toggle('is-active', b.dataset.serpDevice === state.serpDevice);
+        });
+        updateSerpCardInPlace();
+      });
+    });
+
+    const resetBtn = shadow.getElementById('lens-serp-reset');
+    if (resetBtn) {
+      resetBtn.addEventListener('click', () => {
+        state.serpDraft = { title: null, desc: null };
+        titleEl.value = state.data.title || '';
+        descEl.value = state.data.description || '';
+        autoGrowTextarea(titleEl);
+        autoGrowTextarea(descEl);
+        updateSerpCardInPlace();
+      });
+    }
+
+    const flashCopied = (btn, label) => {
+      const orig = btn.textContent;
+      btn.textContent = label;
+      setTimeout(() => {
+        if (btn.isConnected) btn.textContent = orig;
+      }, 1300);
+    };
+
+    const copyTextBtn = shadow.getElementById('lens-serp-copy-text');
+    if (copyTextBtn) {
+      copyTextBtn.addEventListener('click', () => {
+        const { title, desc } = getActiveSerpValues(state.data);
+        const payload = `Title: ${title.trim()}\nDescription: ${desc.trim()}`;
+        navigator.clipboard?.writeText(payload).catch(() => {});
+        flashCopied(copyTextBtn, 'Copied');
+      });
+    }
+
+    const copyHtmlBtn = shadow.getElementById('lens-serp-copy-html');
+    if (copyHtmlBtn) {
+      copyHtmlBtn.addEventListener('click', () => {
+        const { title, desc } = getActiveSerpValues(state.data);
+        const safeDesc = desc.trim().replace(/"/g, '&quot;');
+        const payload = `<title>${title.trim()}</title>\n<meta name="description" content="${safeDesc}" />`;
+        navigator.clipboard?.writeText(payload).catch(() => {});
+        flashCopied(copyHtmlBtn, 'Copied');
+      });
+    }
   }
 
   function downloadCsv(filename, headers, rows) {
@@ -475,10 +689,16 @@
   }
 
   function renderOverview(d) {
-    const titleLen = d.title.length;
-    const descLen = d.description.length;
-    const titlePct = Math.min(100, Math.round((titleLen / 65) * 100));
-    const descPct = Math.min(100, Math.round((descLen / 160) * 100));
+    const lim = SERP_LIMITS[state.serpDevice] || SERP_LIMITS.desktop;
+    const { title: activeTitle, desc: activeDesc } = getActiveSerpValues(d);
+    const tSplit = splitAtPixelLimit(activeTitle, lim.titleMax, SERP_TITLE_FONT);
+    const dSplit = splitAtPixelLimit(activeDesc, lim.descMax, SERP_DESC_FONT);
+    const tSt = serpMeterState(tSplit.totalPx, lim.titleMin, lim.titleMax);
+    const dSt = serpMeterState(dSplit.totalPx, lim.descMin, lim.descMax);
+    const titlePct = Math.min(100, Math.round((tSplit.totalPx / lim.titleMax) * 100));
+    const descPct = Math.min(100, Math.round((dSplit.totalPx / lim.descMax) * 100));
+    const isDirty = activeTitle !== (d.title || '') || activeDesc !== (d.description || '');
+    const cutHtml = buildSerpCutBannerHtml(tSplit, dSplit);
     const missingAltCount = d.images.filter((i) => i.missingAlt).length;
 
     const canonicalBadge =
@@ -507,33 +727,90 @@
       <section class="lens-panel-enter">
         <div class="lens-section-head">
           <span class="lens-section-label">Google SERP Preview</span>
+          <div class="lens-device-seg" role="group" aria-label="SERP viewport">
+            <button
+              type="button"
+              class="lens-device-btn ${state.serpDevice === 'desktop' ? 'is-active' : ''}"
+              data-serp-device="desktop"
+              title="Desktop SERP limits (580px / 920px)"
+              aria-label="Desktop SERP limits"
+            >
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+            </button>
+            <button
+              type="button"
+              class="lens-device-btn ${state.serpDevice === 'mobile' ? 'is-active' : ''}"
+              data-serp-device="mobile"
+              title="Mobile SERP limits (540px / 680px)"
+              aria-label="Mobile SERP limits"
+            >
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+            </button>
+          </div>
         </div>
-        <div class="lens-card">
+        <div class="lens-card ${isDirty ? 'is-dirty' : ''}" id="lens-serp-card">
           <div class="serp-site">
             <img class="serp-favicon" src="${escapeHtml(d.favicon)}" alt="" />
             <span class="serp-url">${escapeHtml(d.displayUrl)}</span>
+            <span class="serp-draft-tag" id="lens-serp-draft-tag" ${isDirty ? '' : 'hidden'}>Draft</span>
           </div>
-          <p class="serp-title">${escapeHtml(d.title || 'Untitled page')}</p>
-          <p class="serp-desc">${escapeHtml(d.description || 'No meta description found on this page.')}</p>
+          <div class="serp-editable" title="Click to draft a title rewrite">
+            <textarea
+              id="lens-serp-title-input"
+              class="serp-inline-input serp-inline-input--title"
+              rows="1"
+              placeholder="Untitled page"
+              spellcheck="true"
+            >${escapeHtml(activeTitle)}</textarea>
+          </div>
+          <div class="serp-editable" title="Click to draft a meta description rewrite">
+            <textarea
+              id="lens-serp-desc-input"
+              class="serp-inline-input serp-inline-input--desc"
+              rows="2"
+              placeholder="No meta description found on this page."
+              spellcheck="true"
+            >${escapeHtml(activeDesc)}</textarea>
+          </div>
+          <div class="serp-cut-preview" id="lens-serp-cut-banner" ${cutHtml ? '' : 'hidden'}>${cutHtml}</div>
           <div class="lens-meters">
             <div>
               <div class="lens-meter-row">
                 <span class="lens-meter-label">Title</span>
-                <span class="lens-meter-val">${titleLen} / 60</span>
+                <span class="lens-meter-val ${tSt.cls === 'err' ? 'lens-meter-val--err' : tSt.cls === 'warn' ? 'lens-meter-val--warn' : ''}" id="lens-serp-title-px">${tSplit.totalPx} / ${lim.titleMax}px</span>
               </div>
               <div class="lens-meter-track">
-                <div class="lens-meter-fill ${meterClass(titleLen, 30, 60)}" style="width:${titlePct}%"></div>
+                <div class="lens-meter-fill ${tSt.cls === 'err' ? 'lens-meter-fill--err' : tSt.cls === 'warn' ? 'lens-meter-fill--warn' : ''}" id="lens-serp-title-bar" style="width:${titlePct}%"></div>
+              </div>
+              <div class="lens-meter-sub">
+                <span id="lens-serp-title-chars">${activeTitle.length} chars</span>
+                <span id="lens-serp-title-status">${escapeHtml(tSt.label)}</span>
               </div>
             </div>
             <div>
               <div class="lens-meter-row">
                 <span class="lens-meter-label">Description</span>
-                <span class="lens-meter-val">${descLen} / 155</span>
+                <span class="lens-meter-val ${dSt.cls === 'err' ? 'lens-meter-val--err' : dSt.cls === 'warn' ? 'lens-meter-val--warn' : ''}" id="lens-serp-desc-px">${dSplit.totalPx} / ${lim.descMax}px</span>
               </div>
               <div class="lens-meter-track">
-                <div class="lens-meter-fill ${meterClass(descLen, 70, 155)}" style="width:${descPct}%"></div>
+                <div class="lens-meter-fill ${dSt.cls === 'err' ? 'lens-meter-fill--err' : dSt.cls === 'warn' ? 'lens-meter-fill--warn' : ''}" id="lens-serp-desc-bar" style="width:${descPct}%"></div>
+              </div>
+              <div class="lens-meter-sub">
+                <span id="lens-serp-desc-chars">${activeDesc.length} chars</span>
+                <span id="lens-serp-desc-status">${escapeHtml(dSt.label)}</span>
               </div>
             </div>
+          </div>
+          <div class="serp-actions" id="lens-serp-actions" ${isDirty ? '' : 'hidden'}>
+            <button type="button" class="lens-mini-btn" id="lens-serp-reset">Reset</button>
+            <div class="serp-actions-group">
+              <button type="button" class="lens-mini-btn" id="lens-serp-copy-text">Copy text</button>
+              <button type="button" class="lens-mini-btn is-primary" id="lens-serp-copy-html">Copy &lt;meta&gt;</button>
+            </div>
+          </div>
+          <div class="serp-hint-row" id="lens-serp-hint" ${isDirty ? 'hidden' : ''}>
+            <span>Click title or description to draft a rewrite</span>
+            <span>Arial 20px / 14px</span>
           </div>
         </div>
       </section>
@@ -871,6 +1148,7 @@
   }
 
   function bindDynamicEvents() {
+    bindSerpEvents();
     bindVitalEvents(bodyEl);
 
     bodyEl.querySelectorAll('[data-schema-idx]').forEach((btn) => {
@@ -1035,6 +1313,7 @@
     lastRouteKey = getRouteKey();
     const token = ++state.scanToken;
     state.openSchemaIndex = null;
+    state.serpDraft = { title: null, desc: null };
     state.data = window.__LENS_EXTRACT__();
     state.httpHeaders = { loading: true, xRobotsTag: '', status: null, unavailable: false };
     if (state.highlightLinks) syncLinkHighlightAttributes();
@@ -1142,16 +1421,22 @@
     chrome.storage?.local?.set({ lensTheme: next });
   });
 
-  // Keyboard shortcuts (1-5 and Esc) when not typing inside a page input
+  // Keyboard shortcuts (1-5 and Esc) when not typing inside a page or Lens input
   document.addEventListener('keydown', (e) => {
     if (root.classList.contains('is-hidden')) return;
-    const tag = (document.activeElement?.tagName || '').toLowerCase();
+    const active = shadow.activeElement || document.activeElement;
+    const tag = (active?.tagName || '').toLowerCase();
     const isTyping =
       tag === 'input' ||
       tag === 'textarea' ||
       tag === 'select' ||
-      document.activeElement?.isContentEditable;
-    if (isTyping) return;
+      active?.isContentEditable;
+    if (isTyping) {
+      if (e.key === 'Escape' && shadow.activeElement) {
+        shadow.activeElement.blur();
+      }
+      return;
+    }
 
     if (e.key === 'Escape') {
       hidePanel();
@@ -1219,10 +1504,15 @@
     });
   }
 
-  // Boot with Dark Mode default (or saved user preference)
+  // Boot with Dark Mode default (or saved user preference) and sync live across tabs/surfaces
   applyTheme('dark');
   chrome.storage?.local?.get(['lensTheme'], (res) => {
     if (res?.lensTheme) applyTheme(res.lensTheme);
+  });
+  chrome.storage?.onChanged?.addListener((changes, areaName) => {
+    if (areaName === 'local' && changes.lensTheme?.newValue) {
+      applyTheme(changes.lensTheme.newValue);
+    }
   });
   scanAndRender();
   startRouteWatcher();
