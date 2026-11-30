@@ -12,6 +12,14 @@
   "action": {
     "default_title": "Toggle Lens"
   },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+L",
+        "mac": "Option+Shift+L"
+      }
+    }
+  },
   "background": {
     "service_worker": "background.js"
   },
