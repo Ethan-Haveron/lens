@@ -46,19 +46,70 @@
   // Mount Shadow DOM Host
   const host = document.createElement('div');
   host.id = HOST_ID;
+  // Hidden until styles are applied so the panel never flashes unstyled
+  host.style.visibility = 'hidden';
   document.documentElement.appendChild(host);
 
   const shadow = host.attachShadow({ mode: 'open' });
 
-  const tokensLink = document.createElement('link');
-  tokensLink.rel = 'stylesheet';
-  tokensLink.href = chrome.runtime.getURL('tokens.css');
-  shadow.appendChild(tokensLink);
+  // Load the CSS as text and adopt it into the shadow root.
+  //
+  // Do NOT use <link href="chrome-extension://..."> or fetch() on a
+  // chrome-extension:// URL from here: both are page-originated cross-scheme
+  // requests, which Chrome can reject with "Unsafe attempt to load URL ...
+  // Domains, protocols and ports must match" (reproduced on youtube.com).
+  // Instead, the service worker reads the CSS from the extension origin and
+  // hands us the text over messaging.
+  function applyCssText(cssText) {
+    if (typeof CSSStyleSheet === 'function' && 'adoptedStyleSheets' in shadow) {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(cssText);
+      shadow.adoptedStyleSheets = [sheet];
+    } else {
+      const style = document.createElement('style');
+      style.textContent = cssText;
+      shadow.appendChild(style);
+    }
+  }
 
-  const cssLink = document.createElement('link');
-  cssLink.rel = 'stylesheet';
-  cssLink.href = chrome.runtime.getURL('overlay.css');
-  shadow.appendChild(cssLink);
+  function applyCssLinkFallback() {
+    ['tokens.css', 'overlay.css'].forEach((file) => {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = chrome.runtime.getURL(file);
+      shadow.appendChild(link);
+    });
+  }
+
+  function finishStyles() {
+    host.style.visibility = '';
+  }
+
+  try {
+    chrome.runtime.sendMessage({ type: 'LENS_GET_STYLES' }, (res) => {
+      if (chrome.runtime.lastError || !res?.ok || !res.css) {
+        // Fallback: read the files directly (works where the page allows it).
+        Promise.all([
+          fetch(chrome.runtime.getURL('tokens.css')).then((r) => r.text()),
+          fetch(chrome.runtime.getURL('overlay.css')).then((r) => r.text())
+        ])
+          .then(([tokensCSS, overlayCSS]) => applyCssText(`${tokensCSS}\n${overlayCSS}`))
+          .catch((err) => {
+            console.warn('[Lens] Could not load overlay styles:', err);
+            applyCssLinkFallback();
+          })
+          .finally(finishStyles);
+        return;
+      }
+      applyCssText(res.css);
+      finishStyles();
+    });
+  } catch (err) {
+    // Extension context invalidated (e.g. extension reloaded mid-session)
+    console.warn('[Lens] Could not request overlay styles:', err);
+    applyCssLinkFallback();
+    finishStyles();
+  }
 
   const container = document.createElement('div');
   container.innerHTML = `

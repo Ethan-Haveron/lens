@@ -33,6 +33,19 @@ chrome.action.onClicked.addListener(async (tab) => {
 });
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  // Content scripts cannot reliably read chrome-extension:// resources on every
+  // host page, so the worker (which runs on the extension origin) does it.
+  if (msg?.type === 'LENS_GET_STYLES') {
+    Promise.all(
+      ['tokens.css', 'overlay.css'].map((file) =>
+        fetch(chrome.runtime.getURL(file)).then((res) => res.text())
+      )
+    )
+      .then((parts) => sendResponse({ ok: true, css: parts.join('\n') }))
+      .catch((err) => sendResponse({ ok: false, error: String(err) }));
+    return true;
+  }
+
   if (msg?.type !== 'LENS_DOWNLOAD_IMAGE' || typeof msg.url !== 'string') {
     return;
   }
