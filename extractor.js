@@ -42,14 +42,42 @@
     return Boolean(el.closest('#lens-extension-host'));
   }
 
+  function extractWords(text) {
+    return (String(text || '').match(/[A-Za-z0-9'-]+/g) || []).filter((w) => /[A-Za-z]/.test(w));
+  }
+
+  function countWords(text) {
+    return extractWords(text).length;
+  }
+
+  const NON_TEXT_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE']);
+
+  // Word count from an element without cloning it. Text inside script/style
+  // tags (e.g. Next.js inline payloads) would badly inflate raw textContent.
+  function countWordsInElement(el) {
+    if (!el) return 0;
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        const parent = node.parentElement;
+        if (!parent || NON_TEXT_TAGS.has(parent.tagName)) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    let words = 0;
+    let node;
+    while ((node = walker.nextNode())) {
+      words += countWords(node.nodeValue);
+    }
+    return words;
+  }
+
   function getPageWordCount() {
     if (!document.body) return 0;
     const clone = document.body.cloneNode(true);
     clone
       .querySelectorAll('script, style, noscript, svg, template, #lens-extension-host')
       .forEach((node) => node.remove());
-    const text = (clone.textContent || '').replace(/\s+/g, ' ').trim();
-    return text ? text.split(' ').filter(Boolean).length : 0;
+    return countWords(clone.textContent);
   }
 
   function countSyllables(word) {
@@ -63,13 +91,41 @@
     return Math.max(1, groups ? groups.length : 1);
   }
 
+  function pickReadabilityRoot() {
+    if (!document.body) return null;
+
+    // Rank top-level semantic containers only. Nested candidates (e.g. an
+    // <article> inside <main>) add no information and would be counted twice.
+    const containerSelector = 'main, [role="main"], article';
+    const candidates = Array.from(document.querySelectorAll(containerSelector)).filter((el) => {
+      if (isInsideLens(el)) return false;
+      const parent = el.parentElement;
+      return !(parent && parent.closest(containerSelector));
+    });
+
+    let rootEl = document.body;
+    let bestWords = 0;
+    for (const el of candidates) {
+      const wc = countWordsInElement(el);
+      if (wc > bestWords) {
+        bestWords = wc;
+        rootEl = el;
+      }
+    }
+
+    // Trust a container only when it holds a real share of the page copy.
+    // This keeps a thin <main> shell from hiding the actual article text.
+    const bodyWords = countWordsInElement(document.body);
+    if (bestWords < Math.max(30, bodyWords * 0.2)) {
+      rootEl = document.body;
+    }
+
+    return rootEl;
+  }
+
   function computeReadability() {
     try {
-      const rootEl =
-        document.querySelector('article') ||
-        document.querySelector('main') ||
-        document.querySelector('[role="main"]') ||
-        document.body;
+      const rootEl = pickReadabilityRoot();
 
       if (!rootEl) return { tooShort: true, wordCount: 0 };
 
@@ -89,7 +145,7 @@
         ? blocks.join('. ')
         : (clone.textContent || '').replace(/\s+/g, ' ').trim();
 
-      const words = (rawText.match(/[A-Za-z0-9'-]+/g) || []).filter((w) => /[A-Za-z]/.test(w));
+      const words = extractWords(rawText);
       const wordCount = words.length;
       if (wordCount < 30) {
         return {
