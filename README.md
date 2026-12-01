@@ -14,6 +14,7 @@ Built with zero build tools, strict design system tokens (Zinc neutrals + concen
 - **Social** — Rendered Open Graph link-share card with actual loaded image dimensions (flags images under `1200×630`) and metadata fallback notices.
 - **Images** — Filterable thumbnail audit (`All` / `Missing Alt`) showing inline alt text and dimensions. Click any row to locate the image on the page, or export to CSV.
 - **Links** — Filter by `All`, `Internal`, `External`, or `Nofollow`, flag vague anchor text (`click here`, `read more`, etc.), toggle on-page link highlights, and export to CSV.
+- **Tech Stack** — Local, Wappalyzer-style detection of CMS/Ecommerce, CDN & server, analytics/tag managers, JavaScript libraries, and the WordPress ecosystem (plugins + theme). Grouped monogram chips with versions when confidently detectable, plus CSV export.
 
 ---
 
@@ -33,6 +34,7 @@ When Lens is open (and your cursor isn't inside an input field):
 lens-extension/
 ├── manifest.json   # Manifest V3 config (activeTab, scripting, storage)
 ├── background.js   # Toggles Lens when clicking the toolbar icon
+├── techrules.js    # Bundled technology fingerprints (local, no network)
 ├── extractor.js    # On-demand DOM extractor for metadata, headings, media & links
 ├── overlay.css     # Token-driven design system stylesheet (Shadow DOM isolated)
 ├── overlay.js      # Shadow DOM UI, drag controller, exports & micro-interactions
@@ -69,4 +71,5 @@ Lens uses only `activeTab`, `scripting`, and `storage`.
 
 - Nothing runs in the background on pages you haven't clicked to inspect.
 - Zero analytics, zero external API calls, and zero tracking.
+- Tech Stack detection runs entirely in the page: it matches the bundled `techrules.js` fingerprints against the DOM, asset URLs, cookies, and the page's own same-origin `HEAD` response headers. It never contacts a third-party service, so hosting/IP/ASN lookup is intentionally out of scope.
 - `storage` is used solely to remember your Dark/Light theme preference.

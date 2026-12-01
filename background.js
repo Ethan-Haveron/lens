@@ -24,7 +24,7 @@ chrome.action.onClicked.addListener(async (tab) => {
     if (!alreadyMounted) {
       await chrome.scripting.executeScript({
         target: { tabId: tab.id },
-        files: ['extractor.js', 'overlay.js']
+        files: ['techrules.js', 'extractor.js', 'overlay.js']
       });
     }
   } catch (err) {

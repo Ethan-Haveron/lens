@@ -196,6 +196,7 @@
     linkFilter: 'all',
     highlightLinks: false,
     openSchemaIndex: null,
+    techExpanded: new Set(),
     selectedVital: 'lcp',
     serpDevice: 'desktop',
     serpDraft: { title: null, desc: null },
@@ -714,12 +715,138 @@
       `- **Images:** ${d.images.length} total (${missingAltCount} missing alt)`,
       `- **Links:** ${d.links.length} total (${internalCount} internal, ${externalCount} external, ${nofollowCount} nofollow)`,
       `- **Open Graph:** ${d.og.image ? 'og:image set' : 'og:image missing'}${d.og.twitterCard ? ` · ${d.og.twitterCard}` : ''}`,
+      `- **Tech Stack:** ${d.tech && d.tech.total ? (d.tech.groups || []).flatMap((g) => g.items.map((i) => (i.version ? `${i.name} ${i.version}` : i.name))).join(', ') : 'None detected'}`,
       '',
       '### Flags',
       ...(flags.length ? flags.map((f) => `- ${f}`) : ['- No major on-page issues detected'])
     ];
 
     return lines.join('\n');
+  }
+
+  function monogramFor(name) {
+    const words = String(name)
+      .split(/\s+/)
+      .map((word) => word.replace(/[^A-Za-z0-9]/g, ''))
+      .filter(Boolean);
+    if (words.length >= 2) {
+      return (words[0].charAt(0) + words[1].charAt(0)).toUpperCase();
+    }
+    return (words[0] || '?').charAt(0).toUpperCase();
+  }
+
+  function renderTechChip(item) {
+    const monogram = monogramFor(item.name);
+    const isPossible = item.confidence === 'possible';
+    const title = [item.evidence, isPossible ? 'Lower confidence' : '']
+      .filter(Boolean)
+      .join(' · ');
+    return `
+      <span class="tech-chip${isPossible ? ' is-possible' : ''}" title="${escapeHtml(title)}">
+        <span class="tech-mono" aria-hidden="true">${escapeHtml(monogram)}</span>
+        <span class="tech-name">${escapeHtml(item.name)}</span>
+        ${item.version ? `<span class="tech-ver">${escapeHtml(item.version)}</span>` : ''}
+      </span>
+    `;
+  }
+
+  const TECH_CAP = 2;
+
+  function renderTechGroup(group) {
+    const expanded = state.techExpanded.has(group.key);
+    const items = group.items;
+    const shown = expanded ? items : items.slice(0, TECH_CAP);
+    const hidden = items.length - shown.length;
+    const chips = shown.map(renderTechChip).join('');
+
+    let moreBtn = '';
+    if (!expanded && hidden > 0) {
+      moreBtn = `<button type="button" class="tech-more" data-tech-group="${escapeHtml(group.key)}">+${hidden} more</button>`;
+    } else if (expanded && items.length > TECH_CAP) {
+      moreBtn = `<button type="button" class="tech-more" data-tech-group="${escapeHtml(group.key)}">Show less</button>`;
+    }
+
+    const themeItem = group.key === 'cms' ? items.find((item) => item.theme) : null;
+    const themeLine = themeItem
+      ? `<div class="tech-theme-line">Theme · <strong>${escapeHtml(themeItem.theme.name)}</strong>${themeItem.theme.version ? ` ${escapeHtml(themeItem.theme.version)}` : ''}</div>`
+      : '';
+
+    return `
+      <div class="tech-group">
+        <div class="tech-group-label">${escapeHtml(group.label)}</div>
+        <div class="tech-grid">${chips}${moreBtn}</div>
+        ${themeLine}
+      </div>
+    `;
+  }
+
+  function renderTechInner(d) {
+    const tech = d.tech || { total: 0, groups: [] };
+    const groups = tech.groups || [];
+    const body = groups.length
+      ? groups.map(renderTechGroup).join('')
+      : '<div class="lens-empty">No common technologies detected on this page.</div>';
+
+    return `
+      <div class="lens-section-head">
+        <span class="lens-section-label">Tech Stack (${tech.total || 0})</span>
+        ${tech.total ? `
+          <button class="lens-btn" id="lens-export-tech">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            <span>Export CSV</span>
+          </button>
+        ` : ''}
+      </div>
+      <div class="lens-card">${body}</div>
+    `;
+  }
+
+  function renderTechSection(d) {
+    return `<section class="lens-panel-enter" id="lens-tech-section">${renderTechInner(d)}</section>`;
+  }
+
+  function refreshTechInPlace() {
+    if (state.activeTab !== 'overview' || !state.data) return;
+    const section = shadow.getElementById('lens-tech-section');
+    if (!section) return;
+    section.innerHTML = renderTechInner(state.data);
+    bindTechEvents(section);
+  }
+
+  function bindTechEvents(containerEl) {
+    containerEl.querySelectorAll('[data-tech-group]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.techGroup;
+        if (state.techExpanded.has(key)) state.techExpanded.delete(key);
+        else state.techExpanded.add(key);
+        refreshTechInPlace();
+      });
+    });
+
+    const exportBtn = containerEl.querySelector('#lens-export-tech');
+    if (exportBtn) {
+      exportBtn.addEventListener('click', () => {
+        const tech = state.data?.tech;
+        if (!tech || !tech.groups) return;
+        const rows = [];
+        tech.groups.forEach((group) => {
+          group.items.forEach((item) => {
+            rows.push([
+              group.label,
+              item.name,
+              item.version || '',
+              item.confidence === 'possible' ? 'Possible' : 'High',
+              item.evidence || ''
+            ]);
+          });
+        });
+        downloadCsv(
+          `${state.data.domain}-stack.csv`,
+          ['Category', 'Technology', 'Version', 'Confidence', 'Evidence'],
+          rows
+        );
+      });
+    }
   }
 
   function renderOverview(d) {
@@ -897,6 +1024,8 @@
           </div>
         </div>
       </section>
+
+      ${renderTechSection(d)}
 
       <section class="lens-panel-enter">
         <div class="lens-section-head">
@@ -1188,6 +1317,7 @@
   function bindDynamicEvents() {
     bindSerpEvents();
     bindVitalEvents(bodyEl);
+    bindTechEvents(bodyEl);
 
     bodyEl.querySelectorAll('[data-schema-idx]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1351,6 +1481,7 @@
     lastRouteKey = getRouteKey();
     const token = ++state.scanToken;
     state.openSchemaIndex = null;
+    state.techExpanded = new Set();
     state.serpDraft = { title: null, desc: null };
     state.data = window.__LENS_EXTRACT__();
     state.httpHeaders = { loading: true, xRobotsTag: '', status: null, unavailable: false };
@@ -1365,6 +1496,10 @@
         const valEl = shadow.getElementById('lens-x-robots-val');
         if (valEl) {
           valEl.textContent = formatXRobotsValue(state.httpHeaders);
+        }
+        if (typeof window.__LENS_DETECT_TECH__ === 'function') {
+          state.data.tech = window.__LENS_DETECT_TECH__(state.httpHeaders.headers || null);
+          if (state.activeTab === 'overview') refreshTechInPlace();
         }
       });
     }

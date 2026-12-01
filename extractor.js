@@ -427,7 +427,7 @@
 
   window.__LENS_FETCH_HEADERS__ = async function fetchHeaderDirectives() {
     if (!/^https?:/i.test(window.location.href)) {
-      return { xRobotsTag: '', status: null, unavailable: true };
+      return { xRobotsTag: '', status: null, unavailable: true, headers: {} };
     }
     try {
       const res = await fetch(window.location.href, {
@@ -435,13 +435,20 @@
         credentials: 'same-origin',
         cache: 'no-store'
       });
+      const headers = {};
+      try {
+        res.headers.forEach((value, key) => {
+          headers[key.toLowerCase()] = value;
+        });
+      } catch {}
       return {
         xRobotsTag: (res.headers.get('x-robots-tag') || '').trim(),
         status: res.status,
-        unavailable: false
+        unavailable: false,
+        headers
       };
     } catch {
-      return { xRobotsTag: '', status: null, unavailable: true };
+      return { xRobotsTag: '', status: null, unavailable: true, headers: {} };
     }
   };
 
@@ -493,6 +500,233 @@
 
     return results;
   }
+
+  // --- Technology fingerprinting (local only, no network) -----------------
+
+  function buildTechHaystack() {
+    const parts = [];
+    const push = (value) => {
+      if (value) parts.push(String(value));
+    };
+
+    // Asset + embed URLs
+    Array.from(document.querySelectorAll('script[src]')).slice(0, 400)
+      .forEach((el) => push(el.getAttribute('src')));
+    Array.from(document.querySelectorAll('link[href]')).slice(0, 400)
+      .forEach((el) => push(el.getAttribute('href')));
+    Array.from(document.querySelectorAll('iframe[src]')).slice(0, 200)
+      .forEach((el) => push(el.getAttribute('src')));
+
+    // Already-loaded resources (catches dynamically injected assets)
+    try {
+      performance.getEntriesByType('resource').slice(0, 600)
+        .forEach((entry) => push(entry.name));
+    } catch {}
+
+    // Meta tags as `name=content` pairs (e.g. generator=WordPress 6.8)
+    document.querySelectorAll('meta').forEach((el) => {
+      const key = el.getAttribute('name') || el.getAttribute('property') || '';
+      const value = el.getAttribute('content') || '';
+      if (key || value) push(`${key}=${value}`);
+    });
+
+    // Inline scripts carry GTM/GA/Next/Nuxt config (budgeted to stay fast)
+    let inlineBudget = 120000;
+    document.querySelectorAll('script:not([src])').forEach((el) => {
+      if (inlineBudget <= 0) return;
+      const text = el.textContent || '';
+      const slice = text.slice(0, inlineBudget);
+      inlineBudget -= slice.length;
+      push(slice);
+    });
+
+    // Root class hooks + a capped HTML sample for data-* / framework markers
+    push(document.documentElement.className);
+    if (document.body) push(document.body.className);
+    try {
+      push((document.documentElement.outerHTML || '').slice(0, 100000));
+    } catch {}
+
+    return parts.join('\n');
+  }
+
+  function extractTechVersion(rule, haystack, headers) {
+    if (rule.version) {
+      for (const entry of rule.version) {
+        if (entry.where === 'header') {
+          const value = headers && headers[entry.name];
+          if (!value) continue;
+          const match = String(value).match(entry.re);
+          if (match && match[1]) return match[1];
+        } else {
+          const match = haystack.match(entry.re);
+          if (match && match[1]) return match[1];
+        }
+      }
+    }
+
+    // WordPress plugins expose their real version through `?ver=` on assets
+    if (rule.slug) {
+      try {
+        const re = new RegExp(
+          `plugins/${rule.slug}/[^"'\\s>]*?(?:[?&]|&amp;)ver=([\\d.]+)`,
+          'i'
+        );
+        const match = haystack.match(re);
+        if (match) return match[1];
+      } catch {}
+    }
+
+    return null;
+  }
+
+  function detectWpTheme(haystack) {
+    const match = haystack.match(/\/wp-content\/themes\/([a-z0-9_-]+)\//i);
+    if (!match) return null;
+    const slug = match[1];
+    const pretty = slug
+      .split(/[-_]/)
+      .filter(Boolean)
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(' ');
+
+    let version = null;
+    try {
+      const re = new RegExp(
+        `themes/${slug}/[^"'\\s>]*?(?:[?&]|&amp;)ver=([\\d.]+)`,
+        'i'
+      );
+      const vm = haystack.match(re);
+      if (vm) version = vm[1];
+    } catch {}
+
+    return { name: pretty || slug, version };
+  }
+
+  function detectTech(headers) {
+    const rules = Array.isArray(window.__LENS_TECH_RULES__)
+      ? window.__LENS_TECH_RULES__
+      : [];
+    const categories = Array.isArray(window.__LENS_TECH_CATEGORIES__)
+      ? window.__LENS_TECH_CATEGORIES__
+      : [];
+    if (!rules.length) return { total: 0, groups: [] };
+
+    const haystack = buildTechHaystack();
+    const cookieNames = (document.cookie || '')
+      .split(';')
+      .map((cookie) => cookie.split('=')[0].trim())
+      .filter(Boolean);
+    const matched = new Map();
+
+    for (const rule of rules) {
+      let hit = null;
+
+      if (rule.headers && headers) {
+        for (const name of Object.keys(rule.headers)) {
+          const value = headers[name];
+          if (value && rule.headers[name].test(value)) {
+            hit = {
+              evidence: `${name}: ${String(value).replace(/\s+/g, ' ').slice(0, 60)}`,
+              confidence: 'high'
+            };
+            break;
+          }
+        }
+      }
+
+      if (!hit && rule.selectors) {
+        for (const selector of rule.selectors) {
+          try {
+            if (document.querySelector(selector)) {
+              hit = { evidence: `DOM ${selector}`, confidence: 'high' };
+              break;
+            }
+          } catch {}
+        }
+      }
+
+      if (!hit && rule.html) {
+        for (const re of rule.html) {
+          const match = haystack.match(re);
+          if (match) {
+            hit = {
+              evidence: match[0].replace(/\s+/g, ' ').slice(0, 80),
+              confidence: 'high'
+            };
+            break;
+          }
+        }
+      }
+
+      if (!hit && rule.cookies) {
+        for (const re of rule.cookies) {
+          const cookie = cookieNames.find((name) => re.test(name));
+          if (cookie) {
+            hit = { evidence: `cookie ${cookie}`, confidence: 'possible' };
+            break;
+          }
+        }
+      }
+
+      if (!hit) continue;
+
+      matched.set(rule.name, {
+        name: rule.name,
+        category: rule.category,
+        version: extractTechVersion(rule, haystack, headers),
+        confidence: hit.confidence,
+        evidence: hit.evidence
+      });
+    }
+
+    // Add implied technologies (Next.js → React, plugins → WordPress)
+    let changed = true;
+    let guard = 0;
+    while (changed && guard++ < 10) {
+      changed = false;
+      for (const item of Array.from(matched.values())) {
+        const rule = rules.find((r) => r.name === item.name);
+        if (!rule || !rule.implies) continue;
+        for (const implied of rule.implies) {
+          if (matched.has(implied)) continue;
+          const impliedRule = rules.find((r) => r.name === implied);
+          matched.set(implied, {
+            name: implied,
+            category: impliedRule ? impliedRule.category : 'js',
+            version: null,
+            confidence: 'possible',
+            evidence: `Implied by ${item.name}`
+          });
+          changed = true;
+        }
+      }
+    }
+
+    if (matched.has('WordPress')) {
+      const theme = detectWpTheme(haystack);
+      if (theme) matched.get('WordPress').theme = theme;
+    }
+
+    const groups = categories
+      .map((category) => ({
+        key: category.key,
+        label: category.label,
+        items: Array.from(matched.values())
+          .filter((item) => item.category === category.key)
+          .sort((a, b) => {
+            if (a.confidence !== b.confidence) {
+              return a.confidence === 'high' ? -1 : 1;
+            }
+            return a.name.localeCompare(b.name);
+          })
+      }))
+      .filter((group) => group.items.length);
+
+    return { total: matched.size, groups };
+  }
+
+  window.__LENS_DETECT_TECH__ = detectTech;
 
   window.__LENS_EXTRACT__ = function extractPageData() {
     const currentUrl = window.location.href;
@@ -629,6 +863,7 @@
       images,
       links,
       schemas: extractSchemas(),
+      tech: detectTech(null),
       og: {
         title: getMeta('meta[property="og:title"]') || getMeta('meta[name="twitter:title"]'),
         description:
