@@ -1660,6 +1660,35 @@
     root.classList.remove('is-dragging');
   });
 
+  // Wheel anywhere over the panel scrolls the body, never the host page.
+  // Listens on document (capture) so page-level scroll hijackers can't get the
+  // event first; composedPath() reveals the real inner target through the shadow root.
+  root.dataset.lensWheelGuard = 'v2';
+
+  document.addEventListener('wheel', (e) => {
+    if (e.ctrlKey) return; // leave pinch-zoom / page zoom alone
+
+    const path = e.composedPath();
+    if (!path.includes(root)) return; // pointer isn't over the panel
+
+    // Block page scroll handlers even on the native path, or sites with custom
+    // scroll libraries (Lenis, Locomotive, etc.) move the page behind the panel.
+    e.stopPropagation();
+
+    const lineHeight = 16;
+    const unit = e.deltaMode === 1 ? lineHeight : e.deltaMode === 2 ? bodyEl.clientHeight : 1;
+    const deltaY = e.deltaY * unit;
+
+    const atTop = bodyEl.scrollTop <= 0;
+    const atBottom = bodyEl.scrollTop + bodyEl.clientHeight >= bodyEl.scrollHeight - 1;
+    const canScroll = deltaY < 0 ? !atTop : deltaY > 0 ? !atBottom : false;
+
+    if (bodyEl.contains(path[0]) && canScroll) return; // native scroll is fine
+
+    e.preventDefault(); // absorb: no chaining to the page
+    bodyEl.scrollTop += deltaY;
+  }, { passive: false, capture: true });
+
   // SPA navigation listeners (complementing the active-panel URL watcher)
   window.addEventListener('popstate', handleRouteChange);
   if (window.navigation && typeof window.navigation.addEventListener === 'function') {
