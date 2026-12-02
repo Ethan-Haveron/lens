@@ -430,7 +430,17 @@
         }
       }
 
-      const list = Array.from(groups.values()).sort((a, b) => a.ratio - b.ratio);
+      // Keep the list in page flow (top to bottom) rather than sorting by
+      // severity, so the card reads in the same order as the page. Groups are
+      // inserted in tree order; compareDocumentPosition guards the order for
+      // anything that ends up out of sequence.
+      const list = Array.from(groups.values()).sort((a, b) => {
+        if (a.el === b.el) return a.ratio - b.ratio;
+        const pos = a.el.compareDocumentPosition(b.el);
+        if (pos & Node.DOCUMENT_POSITION_FOLLOWING) return -1;
+        if (pos & Node.DOCUMENT_POSITION_PRECEDING) return 1;
+        return a.ratio - b.ratio;
+      });
       return {
         checked,
         failing,
