@@ -220,6 +220,242 @@
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // Text Contrast Audit (WCAG AA)
+  // Scans rendered text nodes, resolves the effective background behind each
+  // one, and groups failures by colour + size so the panel shows styles rather
+  // than hundreds of rows. Anything over an image/gradient is skipped because
+  // the sampled colour would be a guess.
+  // ---------------------------------------------------------------------------
+  const CONTRAST_MAX_TEXT_NODES = 1500;
+
+  function parseCssColor(value) {
+    if (!value || value === 'transparent') return { r: 0, g: 0, b: 0, a: 0 };
+    const match = String(value).match(/rgba?\(([^)]+)\)/i);
+    if (!match) return null;
+    const parts = match[1]
+      .split(/[\s,\/]+/)
+      .filter(Boolean)
+      .map((part) => (part.endsWith('%') ? parseFloat(part) / 100 : parseFloat(part)));
+    if (parts.length < 3 || parts.some((n) => Number.isNaN(n))) return null;
+    return {
+      r: parts[0],
+      g: parts[1],
+      b: parts[2],
+      a: parts.length > 3 ? parts[3] : 1
+    };
+  }
+
+  function rgbToHex(color) {
+    const hex = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+    return `#${hex(color.r)}${hex(color.g)}${hex(color.b)}`;
+  }
+
+  function compositeColors(fg, bg) {
+    const alpha = fg.a + bg.a * (1 - fg.a);
+    if (alpha <= 0) return { r: 0, g: 0, b: 0, a: 0 };
+    return {
+      r: (fg.r * fg.a + bg.r * bg.a * (1 - fg.a)) / alpha,
+      g: (fg.g * fg.a + bg.g * bg.a * (1 - fg.a)) / alpha,
+      b: (fg.b * fg.a + bg.b * bg.a * (1 - fg.a)) / alpha,
+      a: alpha
+    };
+  }
+
+  function relativeLuminance(color) {
+    const channel = (value) => {
+      const c = value / 255;
+      return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * channel(color.r) + 0.7152 * channel(color.g) + 0.0722 * channel(color.b);
+  }
+
+  function contrastRatio(a, b) {
+    const la = relativeLuminance(a);
+    const lb = relativeLuminance(b);
+    return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+  }
+
+  function isLargeText(fontSize, fontWeight) {
+    return fontSize >= 24 || (fontSize >= 18.66 && fontWeight >= 700);
+  }
+
+  function resolveEffectiveBackground(el, styleCache) {
+    const layers = [];
+    let unknown = false;
+    let node = el;
+
+    while (node) {
+      let cs = styleCache ? styleCache.get(node) : null;
+      if (!cs) {
+        cs = window.getComputedStyle(node);
+        if (styleCache) styleCache.set(node, cs);
+      }
+
+      if (parseFloat(cs.opacity) < 0.99) unknown = true;
+      if (cs.mixBlendMode && cs.mixBlendMode !== 'normal') unknown = true;
+      if (cs.backgroundImage && cs.backgroundImage !== 'none') unknown = true;
+      if (cs.backgroundClip === 'text' || cs.webkitBackgroundClip === 'text') unknown = true;
+
+      const layer = parseCssColor(cs.backgroundColor);
+      if (layer && layer.a > 0) {
+        layers.push(layer);
+        if (layer.a >= 0.999) {
+          let acc = layer;
+          for (let i = layers.length - 2; i >= 0; i -= 1) {
+            acc = compositeColors(layers[i], acc);
+          }
+          return { color: acc, unknown };
+        }
+      }
+
+      node = node.parentElement;
+    }
+
+    // No opaque ancestor — composite onto the default white canvas.
+    let acc = { r: 255, g: 255, b: 255, a: 1 };
+    for (let i = layers.length - 1; i >= 0; i -= 1) {
+      acc = compositeColors(layers[i], acc);
+    }
+    return { color: acc, unknown };
+  }
+
+  function computeContrastAudit() {
+    try {
+      if (!document.body) {
+        return {
+          checked: 0,
+          failing: 0,
+          skipped: 0,
+          groups: [],
+          passRate: 1,
+          truncated: false,
+          cap: CONTRAST_MAX_TEXT_NODES
+        };
+      }
+
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+        acceptNode(node) {
+          if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+          const parent = node.parentElement;
+          if (!parent) return NodeFilter.FILTER_REJECT;
+          if (
+            parent.closest(
+              'script, style, noscript, template, svg, canvas, #lens-extension-host'
+            )
+          ) {
+            return NodeFilter.FILTER_REJECT;
+          }
+          return NodeFilter.FILTER_ACCEPT;
+        }
+      });
+
+      const styleCache = new Map();
+      const groups = new Map();
+      let checked = 0;
+      let failing = 0;
+      let skipped = 0;
+      let scanned = 0;
+      let truncated = false;
+      let node;
+
+      while ((node = walker.nextNode())) {
+        if (scanned >= CONTRAST_MAX_TEXT_NODES) {
+          truncated = true;
+          break;
+        }
+        scanned += 1;
+
+        const el = node.parentElement;
+        let cs = styleCache.get(el);
+        if (!cs) {
+          cs = window.getComputedStyle(el);
+          styleCache.set(el, cs);
+        }
+
+        if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) {
+          continue;
+        }
+
+        if (cs.display !== 'contents') {
+          const rect = el.getBoundingClientRect();
+          if (rect.width <= 1 || rect.height <= 1) continue; // visually hidden / sr-only
+        }
+
+        const fontSize = parseFloat(cs.fontSize) || 16;
+        if (fontSize <= 0) continue;
+        const fontWeight = parseInt(cs.fontWeight, 10) || 400;
+
+        const fgRaw = parseCssColor(cs.color);
+        if (!fgRaw || fgRaw.a === 0) continue;
+
+        const bgInfo = resolveEffectiveBackground(el, styleCache);
+        if (bgInfo.unknown) {
+          skipped += 1;
+          continue;
+        }
+
+        const fg = compositeColors(fgRaw, bgInfo.color);
+        const ratio = contrastRatio(fg, bgInfo.color);
+        const largeText = isLargeText(fontSize, fontWeight);
+        const required = largeText ? 3 : 4.5;
+        checked += 1;
+
+        if (ratio + 0.001 >= required) continue;
+        failing += 1;
+
+        const key = [
+          rgbToHex(fg),
+          rgbToHex(bgInfo.color),
+          Math.round(fontSize),
+          largeText ? 'lg' : 'sm'
+        ].join('|');
+
+        const existing = groups.get(key);
+        if (existing) {
+          existing.count += 1;
+        } else {
+          groups.set(key, {
+            el,
+            fg: rgbToHex(fg),
+            bg: rgbToHex(bgInfo.color),
+            fontSize: Math.round(fontSize),
+            fontWeight,
+            ratio,
+            required,
+            largeText,
+            sample: node.nodeValue.replace(/\s+/g, ' ').trim().slice(0, 60),
+            count: 1
+          });
+        }
+      }
+
+      const list = Array.from(groups.values()).sort((a, b) => a.ratio - b.ratio);
+      return {
+        checked,
+        failing,
+        skipped,
+        groups: list,
+        passRate: checked ? (checked - failing) / checked : 1,
+        truncated,
+        cap: CONTRAST_MAX_TEXT_NODES
+      };
+    } catch {
+      return {
+        checked: 0,
+        failing: 0,
+        skipped: 0,
+        groups: [],
+        passRate: 1,
+        truncated: false,
+        cap: CONTRAST_MAX_TEXT_NODES,
+        error: true
+      };
+    }
+  }
+
+  window.__LENS_CONTRAST__ = computeContrastAudit;
+
   // Core Web Vitals Collector (zero network requests, buffered PerformanceObserver)
   function initWebVitalsCollector() {
     if (window.__LENS_CWV_STATE__) return window.__LENS_CWV_STATE__;
@@ -914,6 +1150,8 @@
       words,
       readMins,
       readability: computeReadability(),
+      // Computed lazily by the overlay so scanAndRender stays cheap on non-Overview tabs.
+      contrast: null,
       vitals: getWebVitalsSnapshot(),
       headings,
       images,

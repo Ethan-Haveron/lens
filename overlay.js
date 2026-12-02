@@ -198,6 +198,7 @@
     openSchemaIndex: null,
     techExpanded: new Set(),
     selectedVital: 'lcp',
+    contrastExpanded: false,
     serpDevice: 'desktop',
     serpDraft: { title: null, desc: null },
     scanToken: 0,
@@ -472,6 +473,28 @@
     }
   }
 
+  // Compute the contrast audit on first use (Overview render or summary copy)
+  // and cache it on the page data object for this scan.
+  function ensureContrast(d) {
+    if (!d) return null;
+    if (!d.contrast && typeof window.__LENS_CONTRAST__ === 'function') {
+      try {
+        d.contrast = window.__LENS_CONTRAST__();
+      } catch {
+        d.contrast = {
+          checked: 0,
+          failing: 0,
+          skipped: 0,
+          groups: [],
+          passRate: 1,
+          truncated: false,
+          error: true
+        };
+      }
+    }
+    return d.contrast;
+  }
+
   function renderReadabilityCard(r) {
     if (!r || r.tooShort) {
       return `
@@ -526,6 +549,118 @@
             <span>${r.wps} words / sentence</span>
           </div>
         </div>
+      </div>
+    `;
+  }
+
+  function renderContrastCard(c) {
+    if (!c || c.error) {
+      return `
+        <div class="lens-contrast">
+          <div class="lens-contrast-head">
+            <span class="lens-contrast-title">Contrast</span>
+            <span class="lens-pill lens-pill--idle"><span class="lens-pill-dot"></span>Unavailable</span>
+          </div>
+          <p class="lens-contrast-desc">Could not scan text contrast on this page.</p>
+        </div>
+      `;
+    }
+
+    if (!c.checked) {
+      return `
+        <div class="lens-contrast">
+          <div class="lens-contrast-head">
+            <span class="lens-contrast-title">Contrast</span>
+            <span class="lens-pill lens-pill--idle"><span class="lens-pill-dot"></span>No text</span>
+          </div>
+          <p class="lens-contrast-desc">No readable text found on this page.</p>
+        </div>
+      `;
+    }
+
+    const passPct = Math.round(c.passRate * 100);
+    const groupCount = c.groups.length;
+    const tone = groupCount === 0 ? 'ok' : groupCount <= 2 ? 'warn' : 'err';
+    const pillClass = `lens-pill--${tone}`;
+    const pillLabel =
+      groupCount === 0
+        ? 'All pass'
+        : `${groupCount} style${groupCount === 1 ? '' : 's'} below AA`;
+    const shown = state.contrastExpanded ? c.groups : c.groups.slice(0, 3);
+
+    const summary =
+      groupCount === 0
+        ? `All ${c.checked} sampled text elements meet WCAG AA.`
+        : `${c.failing} of ${c.checked} text elements fall below AA (${passPct}% pass).`;
+
+    const rows = shown
+      .map((group) => {
+        const idx = c.groups.indexOf(group);
+        return `
+          <button
+            class="lens-contrast-row"
+            type="button"
+            data-contrast-idx="${idx}"
+            title="Click to locate: ${escapeHtml(group.sample)}"
+          >
+            <span
+              class="lens-contrast-swatch"
+              style="background:${group.bg};color:${group.fg}"
+              aria-hidden="true"
+            >Aa</span>
+            <span class="lens-contrast-info">
+              <span class="lens-contrast-line">
+                <span class="lens-contrast-ratio">${group.ratio.toFixed(1)}:1</span>
+                <span class="lens-contrast-req">needs ${group.required}:1</span>
+              </span>
+              <span class="lens-contrast-sub">${group.fg.toUpperCase()} on ${group.bg.toUpperCase()} · ${group.fontSize}px · ×${group.count}</span>
+            </span>
+            <svg class="lens-contrast-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="9 18 15 12 9 6"></polyline>
+            </svg>
+          </button>
+        `;
+      })
+      .join('');
+
+    const moreBtn =
+      groupCount > 3
+        ? `<button class="lens-contrast-more" type="button" data-contrast-more>
+             ${state.contrastExpanded ? 'Show less' : `View all ${groupCount} styles`}
+           </button>`
+        : '';
+
+    const notes = [];
+    if (c.skipped) {
+      notes.push(
+        `${c.skipped} text node${c.skipped === 1 ? '' : 's'} skipped — image or gradient background.`
+      );
+    }
+    if (c.truncated) {
+      notes.push(`Audit capped at ${c.cap || 1500} text nodes.`);
+    }
+    const noteHtml = notes.length
+      ? `<p class="lens-contrast-skipped">${escapeHtml(notes.join(' '))}</p>`
+      : '';
+
+    return `
+      <div class="lens-contrast">
+        <div class="lens-contrast-head">
+          <span class="lens-contrast-title">Contrast</span>
+          <span class="lens-pill ${pillClass}">
+            <span class="lens-pill-dot"></span>${pillLabel}
+          </span>
+        </div>
+        <div class="lens-contrast-bar">
+          <span class="is-ok" style="width:${passPct}%"></span>
+          ${groupCount ? `<span class="is-${tone}" style="width:${100 - passPct}%"></span>` : ''}
+        </div>
+        <p class="lens-contrast-desc">${escapeHtml(summary)}</p>
+        <div class="lens-contrast-list">
+          ${rows || '<div class="lens-contrast-empty">No low-contrast text found on this page.</div>'}
+        </div>
+        ${moreBtn}
+        ${noteHtml}
       </div>
     `;
   }
@@ -614,6 +749,23 @@
     });
   }
 
+  function bindContrastEvents(containerEl) {
+    containerEl.querySelectorAll('[data-contrast-idx]').forEach((row) => {
+      row.addEventListener('click', () => {
+        const group = state.data?.contrast?.groups?.[Number(row.dataset.contrastIdx)];
+        if (group) flashElement(group.el);
+      });
+    });
+
+    const moreBtn = containerEl.querySelector('[data-contrast-more]');
+    if (moreBtn) {
+      moreBtn.addEventListener('click', () => {
+        state.contrastExpanded = !state.contrastExpanded;
+        render();
+      });
+    }
+  }
+
   function buildAuditSummaryMarkdown(d) {
     const missingAltCount = d.images.filter((i) => i.missingAlt).length;
     const h1Count = d.headings.filter((h) => h.level === 1).length;
@@ -653,6 +805,14 @@
         ? `Grade ${r.grade} (${r.label} · Ease ${r.ease}/100 · ${r.wps} words/sentence)`
         : 'Too short to score (< 30 words)';
 
+    const c = ensureContrast(d);
+    const contrastLine =
+      !c || !c.checked
+        ? 'Unavailable'
+        : c.groups.length
+        ? `${Math.round(c.passRate * 100)}% pass · ${c.groups.length} style${c.groups.length === 1 ? '' : 's'} below AA`
+        : `All ${c.checked} sampled text elements pass AA`;
+
     const v = d.vitals;
     const vitalsLine =
       v && v.metrics
@@ -684,6 +844,11 @@
     if (missingAltCount > 0) flags.push(`${missingAltCount} image${missingAltCount > 1 ? 's' : ''} missing alt text`);
     if (!d.og.image) flags.push('Missing `og:image`');
     if (weakAnchorCount > 0) flags.push(`${weakAnchorCount} vague link anchor${weakAnchorCount > 1 ? 's' : ''}`);
+    if (c?.groups?.length) {
+      flags.push(
+        `${c.groups.length} low-contrast text style${c.groups.length === 1 ? '' : 's'}`
+      );
+    }
     if (v?.metrics?.lcp?.tone === 'warn' || v?.metrics?.lcp?.tone === 'err') {
       flags.push(`Slow LCP (${v.metrics.lcp.val})`);
     }
@@ -710,6 +875,7 @@
       '### Content & Performance',
       `- **Words:** ${d.words.toLocaleString()} (${d.readMins} min read)`,
       `- **Readability:** ${readabilityLine}`,
+      `- **Contrast:** ${contrastLine}`,
       `- **Core Web Vitals:** ${vitalsLine}`,
       `- **Headings:** ${d.headings.length} total (${h1Count} H1${skippedCount ? `, ${skippedCount} skipped` : ''})`,
       `- **Images:** ${d.images.length} total (${missingAltCount} missing alt)`,
@@ -861,6 +1027,7 @@
     const isDirty = activeTitle !== (d.title || '') || activeDesc !== (d.description || '');
     const cutHtml = buildSerpCutBannerHtml(tSplit, dSplit);
     const missingAltCount = d.images.filter((i) => i.missingAlt).length;
+    const contrast = ensureContrast(d);
 
     const canonicalBadge =
       d.canonicalStatus === 'self'
@@ -995,6 +1162,7 @@
           </div>
         </div>
         ${renderReadabilityCard(d.readability)}
+        ${renderContrastCard(contrast)}
       </section>
 
       ${renderVitalsSection(d.vitals)}
@@ -1317,6 +1485,7 @@
   function bindDynamicEvents() {
     bindSerpEvents();
     bindVitalEvents(bodyEl);
+    bindContrastEvents(bodyEl);
     bindTechEvents(bodyEl);
 
     bodyEl.querySelectorAll('[data-schema-idx]').forEach((btn) => {
@@ -1482,6 +1651,7 @@
     const token = ++state.scanToken;
     state.openSchemaIndex = null;
     state.techExpanded = new Set();
+    state.contrastExpanded = false;
     state.serpDraft = { title: null, desc: null };
     state.data = window.__LENS_EXTRACT__();
     state.httpHeaders = { loading: true, xRobotsTag: '', status: null, unavailable: false };
