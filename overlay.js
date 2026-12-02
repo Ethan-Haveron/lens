@@ -39,6 +39,8 @@
         outline-offset: 2px !important;
         border-radius: 3px !important;
       }
+      /* On-page heading tags — toggled from the Outline tab. Drawn in the
+         shadow-root overlay layer, never inside the host page's flow. */
     `;
     document.head.appendChild(pageStyle);
   }
@@ -195,6 +197,7 @@
     imgFilter: 'all',
     linkFilter: 'all',
     highlightLinks: false,
+    showHeadingTags: false,
     openSchemaIndex: null,
     techExpanded: new Set(),
     selectedVital: 'lcp',
@@ -1254,12 +1257,18 @@
 
     return `
       <section class="lens-panel-enter">
-        <div class="lens-section-head">
-          <span class="lens-section-label">Document Outline (${d.headings.length})</span>
-          <button class="lens-btn" id="lens-copy-outline">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-            <span>Copy Markdown</span>
-          </button>
+        <div class="lens-section-head lens-section-head--outline">
+          <span class="lens-section-label">Outline (${d.headings.length})</span>
+          <div class="lens-chip-row lens-section-actions">
+            <button class="lens-btn ${state.showHeadingTags ? 'is-active' : ''}" id="lens-toggle-heading-tags" aria-pressed="${state.showHeadingTags}" title="${state.showHeadingTags ? 'Hide heading tags on the page' : 'Show heading tags on the page'}">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+              <span>Tags</span>
+            </button>
+            <button class="lens-btn" id="lens-copy-outline">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              <span>Copy Markdown</span>
+            </button>
+          </div>
         </div>
         ${warningHtml}
         <div class="lens-card lens-card--tight">
@@ -1482,6 +1491,98 @@
     });
   }
 
+  // --- On-page heading tags ----------------------------------------------
+  // Badges are absolutely positioned in document coordinates inside the shadow
+  // root, so the browser scrolls them natively with the page (no per-frame
+  // tracking) and they never participate in the host page's layout.
+  let headingBadgeLayer = null;
+  let headingBadgeRaf = null;
+  let headingBadgeResizeHandler = null;
+  let headingBadgeObserver = null;
+
+  function clearHeadingBadges() {
+    if (headingBadgeRaf) {
+      cancelAnimationFrame(headingBadgeRaf);
+      headingBadgeRaf = null;
+    }
+    if (headingBadgeResizeHandler) {
+      window.removeEventListener('resize', headingBadgeResizeHandler);
+      headingBadgeResizeHandler = null;
+    }
+    if (headingBadgeObserver) {
+      headingBadgeObserver.disconnect();
+      headingBadgeObserver = null;
+    }
+    if (headingBadgeLayer) {
+      headingBadgeLayer.remove();
+      headingBadgeLayer = null;
+    }
+  }
+
+  function positionHeadingBadges() {
+    headingBadgeRaf = null;
+    if (!headingBadgeLayer || !state.data) return;
+    // The layer and the headings scroll together, so their viewport-relative
+    // offset stays constant while scrolling. Measure once per layout change.
+    const layerRect = headingBadgeLayer.getBoundingClientRect();
+    const badges = headingBadgeLayer.children;
+    state.data.headings.forEach((h, idx) => {
+      const badge = badges[idx];
+      if (!badge) return;
+      const el = h.el;
+      if (!el || !el.isConnected) {
+        badge.style.display = 'none';
+        return;
+      }
+      const rect = el.getBoundingClientRect();
+      if (!rect.width && !rect.height) {
+        badge.style.display = 'none';
+        return;
+      }
+      badge.style.display = '';
+      const left = rect.left - layerRect.left;
+      const top = rect.top - layerRect.top;
+      let x = left - 48;
+      let y = top + Math.max(0, (rect.height - 20) / 2);
+      if (left < 52) {
+        // No left gutter — sit just above the heading instead.
+        x = Math.max(4, left);
+        y = Math.max(2, top - 18);
+      }
+      badge.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`;
+    });
+  }
+
+  function scheduleHeadingBadges() {
+    if (headingBadgeRaf) return;
+    headingBadgeRaf = requestAnimationFrame(positionHeadingBadges);
+  }
+
+  function syncHeadingBadges() {
+    clearHeadingBadges();
+    if (!state.showHeadingTags || !state.data?.headings?.length) return;
+
+    const layer = document.createElement('div');
+    layer.className = 'lens-heading-badge-layer';
+    state.data.headings.forEach((h) => {
+      const badge = document.createElement('span');
+      badge.className = `lens-page-tag lens-page-tag--h${h.level}`;
+      badge.textContent = h.tag;
+      layer.appendChild(badge);
+    });
+    shadow.appendChild(layer);
+    headingBadgeLayer = layer;
+
+    headingBadgeResizeHandler = scheduleHeadingBadges;
+    window.addEventListener('resize', headingBadgeResizeHandler, { passive: true });
+    if (typeof ResizeObserver === 'function' && document.body) {
+      headingBadgeObserver = new ResizeObserver(scheduleHeadingBadges);
+      headingBadgeObserver.observe(document.body);
+    }
+
+    positionHeadingBadges();
+  }
+
   function render() {
     const d = state.data;
     if (!d) return;
@@ -1517,6 +1618,15 @@
         if (h) flashElement(h.el);
       });
     });
+
+    const tagsBtn = shadow.getElementById('lens-toggle-heading-tags');
+    if (tagsBtn) {
+      tagsBtn.addEventListener('click', () => {
+        state.showHeadingTags = !state.showHeadingTags;
+        syncHeadingBadges();
+        render();
+      });
+    }
 
     const copyBtn = shadow.getElementById('lens-copy-outline');
     if (copyBtn) {
@@ -1671,6 +1781,7 @@
     state.data = window.__LENS_EXTRACT__();
     state.httpHeaders = { loading: true, xRobotsTag: '', status: null, unavailable: false };
     if (state.highlightLinks) syncLinkHighlightAttributes();
+    syncHeadingBadges();
     render();
 
     if (typeof window.__LENS_FETCH_HEADERS__ === 'function') {
@@ -1730,6 +1841,7 @@
 
   function hidePanel() {
     stopRouteWatcher();
+    clearHeadingBadges();
     root.classList.add('is-hidden');
   }
 

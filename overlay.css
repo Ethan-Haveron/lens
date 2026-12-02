@@ -270,6 +270,13 @@
   text-transform: uppercase;
   color: var(--text-muted);
 }
+.lens-section-head--outline { gap: var(--space-1-5); }
+.lens-section-head--outline .lens-section-label {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 .lens-card {
   background: var(--surface-card);
@@ -931,6 +938,10 @@
   flex-wrap: wrap;
   gap: var(--space-1-5);
 }
+.lens-section-actions {
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
 .lens-chip,
 .lens-btn {
   font-family: var(--font-sans);
@@ -962,6 +973,11 @@
 .lens-chip:active,
 .lens-btn:active { transform: scale(0.97); }
 .lens-chip.is-active {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border-color: var(--accent);
+}
+.lens-btn.is-active {
   background: var(--accent);
   color: var(--accent-fg);
   border-color: var(--accent);
@@ -1028,6 +1044,50 @@
 .lens-heading-item[data-level="4"] { padding-left: calc(var(--space-2) + 34px); }
 .lens-heading-item[data-level="5"] { padding-left: calc(var(--space-2) + 46px); }
 .lens-heading-item[data-level="6"] { padding-left: calc(var(--space-2) + 58px); }
+
+/* On-page heading tag overlay — shadow-scoped, never touches page layout */
+.lens-heading-badge-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  z-index: 2147483646;
+  pointer-events: none;
+}
+.lens-page-tag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  padding: 2px 6px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
+  color: #a1a1aa;
+  /* Faded, self-tinted pill matching the panel's status pills. Falls back to
+     a solid dark chip where color-mix isn't supported. */
+  background: rgba(24, 24, 27, 0.82);
+  background: color-mix(in srgb, currentColor 16%, rgba(24, 24, 27, 0.82));
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-color: color-mix(in srgb, currentColor 36%, transparent);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+}
+.lens-page-tag--h1 { color: #fb7185; }
+.lens-page-tag--h2 { color: #60a5fa; }
+.lens-page-tag--h3 { color: #a78bfa; }
+.lens-page-tag--h4 { color: #2dd4bf; }
+.lens-page-tag--h5 { color: #f472b6; }
+.lens-page-tag--h6 { color: #a1a1aa; }
 
 .lens-callout {
   display: flex;
