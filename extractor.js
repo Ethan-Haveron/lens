@@ -413,10 +413,15 @@
 
         const existing = groups.get(key);
         if (existing) {
-          existing.count += 1;
+          // One element can hold several text nodes; count it once per place.
+          if (!existing.els.includes(el)) {
+            existing.els.push(el);
+            existing.count += 1;
+          }
         } else {
           groups.set(key, {
             el,
+            els: [el],
             fg: rgbToHex(fg),
             bg: rgbToHex(bgInfo.color),
             fontSize: Math.round(fontSize),

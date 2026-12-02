@@ -225,13 +225,28 @@
       .replace(/"/g, '&quot;');
   }
 
+  const MAX_FLASH_TARGETS = 50;
+
+  // Highlight several elements at once (e.g. every place a failing text style
+  // appears) but only scroll to the first — many simultaneous smooth scrolls
+  // would fight each other and land somewhere arbitrary.
+  function flashElements(els) {
+    const list = (els || []).filter((el) => el && el.isConnected);
+    if (!list.length) return;
+    const capped = list.slice(0, MAX_FLASH_TARGETS);
+
+    capped.forEach((el) => el.classList.remove('lens-page-flash'));
+    void capped[0].offsetWidth; // one reflow so re-adding restarts the flash
+    capped.forEach((el) => el.classList.add('lens-page-flash'));
+
+    capped[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => {
+      capped.forEach((el) => el.classList.remove('lens-page-flash'));
+    }, 1500);
+  }
+
   function flashElement(el) {
-    if (!el || !el.isConnected) return;
-    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    el.classList.remove('lens-page-flash');
-    void el.offsetWidth;
-    el.classList.add('lens-page-flash');
-    setTimeout(() => el.classList.remove('lens-page-flash'), 1500);
+    flashElements([el]);
   }
 
   function meterClass(len, min, max) {
@@ -601,7 +616,7 @@
             class="lens-contrast-row"
             type="button"
             data-contrast-idx="${idx}"
-            title="Click to locate: ${escapeHtml(group.sample)}"
+            title="Click to highlight ${group.count} place${group.count === 1 ? '' : 's'} — e.g. ${escapeHtml(group.sample)}"
           >
             <span
               class="lens-contrast-swatch"
@@ -613,7 +628,7 @@
                 <span class="lens-contrast-ratio">${group.ratio.toFixed(1)}:1</span>
                 <span class="lens-contrast-req">needs ${group.required}:1</span>
               </span>
-              <span class="lens-contrast-sub">${group.fg.toUpperCase()} on ${group.bg.toUpperCase()} · ${group.fontSize}px · ×${group.count}</span>
+              <span class="lens-contrast-sub">${group.fg.toUpperCase()} on ${group.bg.toUpperCase()} · ${group.fontSize}px · ${group.count} place${group.count === 1 ? '' : 's'}</span>
             </span>
             <svg class="lens-contrast-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polyline points="9 18 15 12 9 6"></polyline>
@@ -753,7 +768,7 @@
     containerEl.querySelectorAll('[data-contrast-idx]').forEach((row) => {
       row.addEventListener('click', () => {
         const group = state.data?.contrast?.groups?.[Number(row.dataset.contrastIdx)];
-        if (group) flashElement(group.el);
+        if (group) flashElements(group.els || [group.el]);
       });
     });
 
