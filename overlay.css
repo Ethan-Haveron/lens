@@ -1052,30 +1052,35 @@
   align-items: center;
   justify-content: center;
   min-width: 26px;
-  padding: 2px 5px;
+  padding: 2px 6px;
   border-radius: var(--radius-pill);
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 600;
   line-height: 1.2;
   letter-spacing: 0.04em;
-  color: #ffffff;
-  background: #52525b;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.25);
+  color: #a1a1aa;
+  /* Faded, self-tinted pill matching the panel's status pills. Falls back to
+     a solid dark chip where color-mix isn't supported. */
+  background: rgba(24, 24, 27, 0.82);
+  background: color-mix(in srgb, currentColor 16%, rgba(24, 24, 27, 0.82));
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-color: color-mix(in srgb, currentColor 36%, transparent);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
   white-space: nowrap;
   will-change: transform;
   pointer-events: none;
   user-select: none;
 }
-.lens-page-tag--h1 { background: #e11d48; }
-.lens-page-tag--h2 { background: #2563eb; }
-.lens-page-tag--h3 { background: #b45309; }
-.lens-page-tag--h4 { background: #0f766e; }
-.lens-page-tag--h5 { background: #7c3aed; }
-.lens-page-tag--h6 { background: #52525b; }
+.lens-page-tag--h1 { color: #fb7185; }
+.lens-page-tag--h2 { color: #60a5fa; }
+.lens-page-tag--h3 { color: #a78bfa; }
+.lens-page-tag--h4 { color: #2dd4bf; }
+.lens-page-tag--h5 { color: #f472b6; }
+.lens-page-tag--h6 { color: #a1a1aa; }
 .lens-page-tag--skip {
-  background: #f59e0b;
-  color: #3f3f46;
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.45);
 }
 
 .lens-callout {
