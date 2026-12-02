@@ -1566,7 +1566,7 @@
     layer.className = 'lens-heading-badge-layer';
     state.data.headings.forEach((h) => {
       const badge = document.createElement('span');
-      badge.className = `lens-page-tag lens-page-tag--h${h.level}${h.skipped ? ' lens-page-tag--skip' : ''}`;
+      badge.className = `lens-page-tag lens-page-tag--h${h.level}`;
       badge.textContent = h.tag;
       layer.appendChild(badge);
     });

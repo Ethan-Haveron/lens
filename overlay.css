@@ -1078,10 +1078,6 @@
 .lens-page-tag--h4 { color: #2dd4bf; }
 .lens-page-tag--h5 { color: #f472b6; }
 .lens-page-tag--h6 { color: #a1a1aa; }
-.lens-page-tag--skip {
-  color: #fbbf24;
-  border-color: rgba(245, 158, 11, 0.45);
-}
 
 .lens-callout {
   display: flex;
