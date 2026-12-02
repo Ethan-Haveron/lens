@@ -1047,7 +1047,7 @@
 
 /* On-page heading tag overlay — shadow-scoped, never touches page layout */
 .lens-heading-badge-layer {
-  position: fixed;
+  position: absolute;
   top: 0;
   left: 0;
   width: 0;
@@ -1056,7 +1056,7 @@
   pointer-events: none;
 }
 .lens-page-tag {
-  position: fixed;
+  position: absolute;
   top: 0;
   left: 0;
   display: inline-flex;
@@ -1079,7 +1079,6 @@
   border-color: color-mix(in srgb, currentColor 36%, transparent);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
   white-space: nowrap;
-  will-change: transform;
   pointer-events: none;
   user-select: none;
 }

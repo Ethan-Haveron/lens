@@ -1492,11 +1492,11 @@
   }
 
   // --- On-page heading tags ----------------------------------------------
-  // Badges live in a fixed-position layer inside the shadow root, so they
-  // never participate in the host page's layout or alter its text.
+  // Badges are absolutely positioned in document coordinates inside the shadow
+  // root, so the browser scrolls them natively with the page (no per-frame
+  // tracking) and they never participate in the host page's layout.
   let headingBadgeLayer = null;
   let headingBadgeRaf = null;
-  let headingBadgeScrollHandler = null;
   let headingBadgeResizeHandler = null;
   let headingBadgeObserver = null;
 
@@ -1504,10 +1504,6 @@
     if (headingBadgeRaf) {
       cancelAnimationFrame(headingBadgeRaf);
       headingBadgeRaf = null;
-    }
-    if (headingBadgeScrollHandler) {
-      window.removeEventListener('scroll', headingBadgeScrollHandler, true);
-      headingBadgeScrollHandler = null;
     }
     if (headingBadgeResizeHandler) {
       window.removeEventListener('resize', headingBadgeResizeHandler);
@@ -1526,8 +1522,10 @@
   function positionHeadingBadges() {
     headingBadgeRaf = null;
     if (!headingBadgeLayer || !state.data) return;
+    // The layer and the headings scroll together, so their viewport-relative
+    // offset stays constant while scrolling. Measure once per layout change.
+    const layerRect = headingBadgeLayer.getBoundingClientRect();
     const badges = headingBadgeLayer.children;
-    const viewportH = window.innerHeight;
     state.data.headings.forEach((h, idx) => {
       const badge = badges[idx];
       if (!badge) return;
@@ -1537,17 +1535,19 @@
         return;
       }
       const rect = el.getBoundingClientRect();
-      if (rect.top < 0 || rect.top > viewportH || (!rect.width && !rect.height)) {
+      if (!rect.width && !rect.height) {
         badge.style.display = 'none';
         return;
       }
       badge.style.display = '';
-      let x = rect.left - 48;
-      let y = rect.top + Math.max(0, (rect.height - 20) / 2);
-      if (x < 4) {
+      const left = rect.left - layerRect.left;
+      const top = rect.top - layerRect.top;
+      let x = left - 48;
+      let y = top + Math.max(0, (rect.height - 20) / 2);
+      if (left < 52) {
         // No left gutter — sit just above the heading instead.
-        x = Math.max(4, rect.left);
-        y = Math.max(2, rect.top - 18);
+        x = Math.max(4, left);
+        y = Math.max(2, top - 18);
       }
       badge.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`;
     });
@@ -1573,13 +1573,7 @@
     shadow.appendChild(layer);
     headingBadgeLayer = layer;
 
-    headingBadgeScrollHandler = (e) => {
-      // Ignore scrolling inside the Lens panel itself.
-      if (e.composedPath?.().includes(host)) return;
-      scheduleHeadingBadges();
-    };
     headingBadgeResizeHandler = scheduleHeadingBadges;
-    window.addEventListener('scroll', headingBadgeScrollHandler, { passive: true, capture: true });
     window.addEventListener('resize', headingBadgeResizeHandler, { passive: true });
     if (typeof ResizeObserver === 'function' && document.body) {
       headingBadgeObserver = new ResizeObserver(scheduleHeadingBadges);
