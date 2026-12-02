@@ -1257,12 +1257,12 @@
 
     return `
       <section class="lens-panel-enter">
-        <div class="lens-section-head">
-          <span class="lens-section-label">Document Outline (${d.headings.length})</span>
-          <div class="lens-chip-row">
-            <button class="lens-btn ${state.showHeadingTags ? 'is-active' : ''}" id="lens-toggle-heading-tags" aria-pressed="${state.showHeadingTags}" title="Show heading levels on the page">
+        <div class="lens-section-head lens-section-head--outline">
+          <span class="lens-section-label">Outline (${d.headings.length})</span>
+          <div class="lens-chip-row lens-section-actions">
+            <button class="lens-btn ${state.showHeadingTags ? 'is-active' : ''}" id="lens-toggle-heading-tags" aria-pressed="${state.showHeadingTags}" title="${state.showHeadingTags ? 'Hide heading tags on the page' : 'Show heading tags on the page'}">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
-              <span>${state.showHeadingTags ? 'Tags On' : 'Tags Off'}</span>
+              <span>Tags</span>
             </button>
             <button class="lens-btn" id="lens-copy-outline">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>

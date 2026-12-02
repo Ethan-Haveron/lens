@@ -270,6 +270,13 @@
   text-transform: uppercase;
   color: var(--text-muted);
 }
+.lens-section-head--outline { gap: var(--space-1-5); }
+.lens-section-head--outline .lens-section-label {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 .lens-card {
   background: var(--surface-card);
@@ -930,6 +937,10 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1-5);
+}
+.lens-section-actions {
+  flex-wrap: nowrap;
+  flex-shrink: 0;
 }
 .lens-chip,
 .lens-btn {
