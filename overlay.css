@@ -2,6 +2,12 @@
    LENS OVERLAY STYLES
    Loaded after tokens.css inside Shadow DOM — zero host-page CSS leakage.
    All color, type, spacing, radius, and motion tokens live in tokens.css.
+
+   Class conventions:
+   - lens-*                     shell and shared components
+   - serp-* / social-* / tech-* feature-scoped components
+   - is-*                       runtime state toggled by JS
+   - --*                        static variant or tone, sourced from tokens
    ========================================================================= */
 
 /* Floating Shell */
@@ -527,12 +533,12 @@
 }
 /* Shared status fills — meters, contrast bar, and vital dots */
 .lens-meter-fill--warn,
-.lens-contrast-bar span.is-warn,
+.lens-contrast-seg--warn,
 .lens-vital-dot--warn { background: var(--status-warn-fg); }
 .lens-meter-fill--err,
-.lens-contrast-bar span.is-err,
+.lens-contrast-seg--err,
 .lens-vital-dot--err { background: var(--status-err-fg); }
-.lens-contrast-bar span.is-ok,
+.lens-contrast-seg--ok,
 .lens-vital-dot--ok { background: var(--status-ok-fg); }
 .lens-meter-sub {
   display: flex;
@@ -715,7 +721,7 @@
   background: var(--surface-muted);
   overflow: hidden;
 }
-.lens-contrast-bar span {
+.lens-contrast-seg {
   display: block;
   height: 100%;
   width: 0;

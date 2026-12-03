@@ -1,6 +1,14 @@
 /* =========================================================================
-   LENS SHARED DESIGN TOKENS (Apple Spatial Craft + shadcn/ui Zinc)
-   Drop into any Lens surface: Shadow DOM overlay, side panel, popup, or options.
+   LENS SHARED DESIGN TOKENS
+   Primitive + semantic tokens for every Lens surface: Shadow DOM overlay,
+   side panel, popup, and options.
+
+   Groups:
+   - Type:   --text-2xs/xs/sm/md plus three line-height steps
+   - Space:  2px half-step, then a 4px grid
+   - Radii:  concentric panel/card/control/badge, plus pill
+   - Status: --status-{ok,warn,err}-{bg,fg,border}
+   Components use semantic tokens; primitives stay in this file.
    ========================================================================= */
 
 /* Reset host styles inside Shadow DOM without affecting standard HTML pages */

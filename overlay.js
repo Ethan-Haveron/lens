@@ -731,8 +731,8 @@
           </span>
         </div>
         <div class="lens-contrast-bar">
-          <span class="is-ok" style="width:${passPct}%"></span>
-          ${groupCount ? `<span class="is-${tone}" style="width:${100 - passPct}%"></span>` : ''}
+          <span class="lens-contrast-seg lens-contrast-seg--ok" style="width:${passPct}%"></span>
+          ${groupCount ? `<span class="lens-contrast-seg lens-contrast-seg--${tone}" style="width:${100 - passPct}%"></span>` : ''}
         </div>
         <p class="lens-contrast-desc">${escapeHtml(summary)}</p>
         <div class="lens-contrast-list">

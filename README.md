@@ -64,6 +64,14 @@ All styling in `overlay.css` is driven by CSS custom properties scoped to `:host
 - **Radii:** Concentric geometry (`--radius-panel: 16px`, `--radius-card: 10px`, `--radius-control: 6px`, `--radius-badge: 4px`).
 - **Components:** Buttons and badges use a base class plus modifiers (`lens-btn lens-btn--quiet lens-btn--compact`, `lens-badge lens-badge--warn`), so shared structure lives in one rule.
 
+### Class conventions
+
+- `lens-*` — shell and shared components that can appear on any surface.
+- `serp-*`, `social-*`, `tech-*` — feature-scoped components.
+- `is-*` — runtime state toggled by JS (`is-active`, `is-editing`, `is-hidden`).
+- `--*` — static variant or tone (`lens-btn--quiet`, `lens-badge--warn`).
+- Tone always uses `--ok`, `--warn`, `--err`, or `--idle` and reads the `--status-*` tokens. `is-*` never carries tone.
+
 ---
 
 ## Permissions & Privacy
