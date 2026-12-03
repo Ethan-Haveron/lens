@@ -32,8 +32,8 @@ When Lens is open (and your cursor isn't inside an input field):
 ## Project Structure
 
 lens-extension/
-├── manifest.json   # Manifest V3 config (activeTab, scripting, storage)
-├── background.js   # Toggles Lens when clicking the toolbar icon
+├── manifest.json   # Manifest V3 config (activeTab, scripting, storage, downloads)
+├── background.js   # Toolbar toggle, stylesheet delivery & image downloads
 ├── techrules.js    # Bundled technology fingerprints (local, no network)
 ├── extractor.js    # On-demand DOM extractor for metadata, headings, media & links
 ├── overlay.css     # Token-driven design system stylesheet (Shadow DOM isolated)
@@ -76,9 +76,10 @@ All styling in `overlay.css` is driven by CSS custom properties scoped to `:host
 
 ## Permissions & Privacy
 
-Lens uses only `activeTab`, `scripting`, and `storage`.
+Lens uses only `activeTab`, `scripting`, `storage`, and `downloads`.
 
 - Nothing runs in the background on pages you haven't clicked to inspect.
 - Zero analytics, zero external API calls, and zero tracking.
 - Tech Stack detection runs entirely in the page: it matches the bundled `techrules.js` fingerprints against the DOM, asset URLs, cookies, and the page's own same-origin `HEAD` response headers. It never contacts a third-party service, so hosting/IP/ASN lookup is intentionally out of scope.
 - `storage` is used solely to remember your Dark/Light theme preference.
+- `downloads` is used only when you click the download button on an image audit row; Lens never reads your download history.
