@@ -59,7 +59,7 @@ lens-extension/
 All styling in `overlay.css` is driven by CSS custom properties scoped to `:host` inside the Shadow DOM:
 
 - **Color Scale:** Zinc neutral ramp (`--zinc-0` to `--zinc-950`) mapped to semantic surface, border, text, and status tokens (`--status-ok-*`, `--status-warn-*`, `--status-err-*`).
-- **Typography:** 5-step scale (`--text-2xs` at `11px` through `--text-md` at `15px`) using native system UI fonts and tabular monospace numbers.
+- **Typography:** 4-step scale (`--text-2xs` at `10px` through `--text-md` at `15px`) using native system UI fonts and tabular monospace numbers.
 - **Spacing:** Strict 4px grid (`--space-1` through `--space-6`).
 - **Radii:** Concentric geometry (`--radius-panel: 16px`, `--radius-card: 10px`, `--radius-control: 6px`, `--radius-badge: 4px`).
 
