@@ -407,6 +407,40 @@
   color: var(--text-secondary);
   min-height: 2lh;
 }
+
+/* Read-only preview line — swaps with the textarea while editing */
+.serp-line-view {
+  display: block;
+  outline: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.serp-line-view:focus-visible {
+  outline: 2px solid var(--border-strong);
+  outline-offset: 2px;
+  border-radius: var(--radius-badge);
+}
+.serp-editable .serp-inline-input {
+  display: none;
+}
+.serp-editable.is-editing .serp-line-view {
+  display: none;
+}
+.serp-editable.is-editing .serp-inline-input {
+  display: block;
+}
+.serp-placeholder {
+  color: var(--text-muted);
+  opacity: 0.75;
+}
+.serp-cut-mark {
+  background: var(--serp-cut-bg);
+  border-radius: var(--radius-badge);
+  padding: 0 2px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
 .serp-cut-preview {
   margin-top: var(--space-1-5);
   padding: var(--space-1-5) var(--space-2);

@@ -277,7 +277,7 @@
     const clean = (text || '').trim();
     const totalPx = measureSerpPx(clean, font);
     if (totalPx <= maxPx) {
-      return { visible: clean, cut: '', truncated: false, totalPx };
+      return { visible: clean, gap: '', cut: '', truncated: false, totalPx };
     }
     const ellipsisPx = measureSerpPx(' ...', font);
     const budget = Math.max(0, maxPx - ellipsisPx);
@@ -291,9 +291,12 @@
     let cutIdx = lo;
     const lastSpace = clean.lastIndexOf(' ', lo);
     if (lastSpace > lo * 0.72) cutIdx = lastSpace;
+    const rawCut = clean.slice(cutIdx);
+    const gap = (rawCut.match(/^[ \t]+/) || [''])[0];
     return {
       visible: clean.slice(0, cutIdx).trimEnd(),
-      cut: clean.slice(cutIdx).trimStart(),
+      gap,
+      cut: rawCut.trimStart(),
       truncated: true,
       totalPx
     };
@@ -325,6 +328,20 @@
     return cuts.join('<br/>');
   }
 
+  // Rendered preview text: visible copy stays plain, the truncated tail is
+  // marked in place with a red highlight.
+  function buildSerpLineHtml(text, split, placeholder) {
+    if (!(text || '').trim()) {
+      return `<span class="serp-placeholder">${escapeHtml(placeholder)}</span>`;
+    }
+    if (!split.truncated) return escapeHtml(split.visible);
+    return (
+      escapeHtml(split.visible) +
+      escapeHtml(split.gap || '') +
+      `<span class="serp-cut-mark">${escapeHtml(split.cut)}</span>`
+    );
+  }
+
   function updateSerpCardInPlace() {
     if (!state.data || state.activeTab !== 'overview') return;
     const d = state.data;
@@ -352,6 +369,15 @@
       const cutHtml = buildSerpCutBannerHtml(tSplit, dSplit);
       cutBanner.hidden = !cutHtml;
       cutBanner.innerHTML = cutHtml;
+    }
+
+    const titleView = shadow.getElementById('lens-serp-title-view');
+    if (titleView) {
+      titleView.innerHTML = buildSerpLineHtml(title, tSplit, 'Untitled page');
+    }
+    const descView = shadow.getElementById('lens-serp-desc-view');
+    if (descView) {
+      descView.innerHTML = buildSerpLineHtml(desc, dSplit, 'No meta description found on this page.');
     }
 
     const applyMeter = (kind, split, maxPx, minPx, len) => {
@@ -387,6 +413,41 @@
     const titleEl = shadow.getElementById('lens-serp-title-input');
     const descEl = shadow.getElementById('lens-serp-desc-input');
     if (!titleEl || !descEl) return;
+
+    // The preview renders rich text so the truncated tail can carry an inline
+    // marker. Editing swaps to the plain textarea and back on blur.
+    const bindSerpEditable = (wrapperId) => {
+      const wrapper = shadow.getElementById(wrapperId);
+      if (!wrapper) return;
+      const view = wrapper.querySelector('.serp-line-view');
+      const input = wrapper.querySelector('textarea');
+      if (!view || !input) return;
+
+      const enterEdit = () => {
+        if (wrapper.classList.contains('is-editing')) return;
+        wrapper.classList.add('is-editing');
+        input.focus();
+        const end = input.value.length;
+        try {
+          input.setSelectionRange(end, end);
+        } catch (err) {
+          /* selection is best-effort */
+        }
+      };
+
+      wrapper.addEventListener('click', (e) => {
+        if (wrapper.classList.contains('is-editing')) return;
+        e.preventDefault();
+        enterEdit();
+      });
+
+      view.addEventListener('focus', enterEdit);
+
+      input.addEventListener('blur', () => wrapper.classList.remove('is-editing'));
+    };
+
+    bindSerpEditable('lens-serp-title-editable');
+    bindSerpEditable('lens-serp-desc-editable');
 
     titleEl.addEventListener('input', () => {
       const cleaned = titleEl.value.replace(/\n/g, ' ');
@@ -1100,7 +1161,14 @@
             <span class="serp-url">${escapeHtml(d.displayUrl)}</span>
             <span class="serp-draft-tag" id="lens-serp-draft-tag" ${isDirty ? '' : 'hidden'}>Draft</span>
           </div>
-          <div class="serp-editable" title="Click to draft a title rewrite">
+          <div class="serp-editable" id="lens-serp-title-editable" title="Click to draft a title rewrite">
+            <div
+              class="serp-line-view serp-inline-input--title"
+              id="lens-serp-title-view"
+              role="textbox"
+              tabindex="0"
+              aria-label="Draft page title"
+            >${buildSerpLineHtml(activeTitle, tSplit, 'Untitled page')}</div>
             <textarea
               id="lens-serp-title-input"
               class="serp-inline-input serp-inline-input--title"
@@ -1109,7 +1177,14 @@
               spellcheck="true"
             >${escapeHtml(activeTitle)}</textarea>
           </div>
-          <div class="serp-editable" title="Click to draft a meta description rewrite">
+          <div class="serp-editable" id="lens-serp-desc-editable" title="Click to draft a meta description rewrite">
+            <div
+              class="serp-line-view serp-inline-input--desc"
+              id="lens-serp-desc-view"
+              role="textbox"
+              tabindex="0"
+              aria-label="Draft meta description"
+            >${buildSerpLineHtml(activeDesc, dSplit, 'No meta description found on this page.')}</div>
             <textarea
               id="lens-serp-desc-input"
               class="serp-inline-input serp-inline-input--desc"
