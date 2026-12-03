@@ -178,7 +178,9 @@
 .lens-tabs {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  /* Keep in sync with the tab buttons in overlay.js */
+  --tab-count: 5;
+  grid-template-columns: repeat(var(--tab-count), 1fr);
   padding: var(--space-0-5);
   background: var(--surface-muted);
   border-radius: var(--radius-card);
@@ -189,7 +191,7 @@
   top: var(--space-0-5);
   bottom: var(--space-0-5);
   left: var(--space-0-5);
-  width: calc((100% - 4px) / 5);
+  width: calc((100% - 2 * var(--space-0-5)) / var(--tab-count));
   background: var(--surface-active);
   border-radius: calc(var(--radius-card) - 2px);
   box-shadow: var(--shadow-pill);
@@ -946,6 +948,7 @@
   flex-wrap: wrap;
   gap: var(--space-1-5);
 }
+.lens-btn-row--filter { margin-bottom: var(--space-2-5); }
 .lens-section-actions {
   flex-wrap: nowrap;
   flex-shrink: 0;

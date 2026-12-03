@@ -1489,7 +1489,7 @@
           <span class="lens-section-label">Images (${d.images.length})</span>
           <button class="lens-btn" id="lens-export-images">Export CSV</button>
         </div>
-        <div class="lens-btn-row" style="margin-bottom: var(--space-2-5);">
+        <div class="lens-btn-row lens-btn-row--filter">
           <button class="lens-btn lens-btn--quiet ${state.imgFilter === 'all' ? 'is-active' : ''}" data-img-filter="all">All (${d.images.length})</button>
           <button class="lens-btn lens-btn--quiet ${state.imgFilter === 'missing' ? 'is-active' : ''}" data-img-filter="missing">Missing Alt (${missingCount})</button>
         </div>
@@ -1546,7 +1546,7 @@
             <button class="lens-btn" id="lens-export-links">CSV</button>
           </div>
         </div>
-        <div class="lens-btn-row" style="margin-bottom: var(--space-2-5);">
+        <div class="lens-btn-row lens-btn-row--filter">
           <button class="lens-btn lens-btn--quiet ${state.linkFilter === 'all' ? 'is-active' : ''}" data-link-filter="all">All (${d.links.length})</button>
           <button class="lens-btn lens-btn--quiet ${state.linkFilter === 'internal' ? 'is-active' : ''}" data-link-filter="internal">Internal (${internalCount})</button>
           <button class="lens-btn lens-btn--quiet ${state.linkFilter === 'external' ? 'is-active' : ''}" data-link-filter="external">External (${externalCount})</button>
@@ -1985,7 +1985,7 @@
 
     if (e.key === 'Escape') {
       hidePanel();
-    } else if (['1', '2', '3', '4', '5'].includes(e.key)) {
+    } else if (/^[1-9]$/.test(e.key)) {
       const tab = tabs[Number(e.key) - 1];
       if (tab) selectTab(tab.dataset.tab);
     }
