@@ -62,6 +62,7 @@ All styling in `overlay.css` is driven by CSS custom properties scoped to `:host
 - **Typography:** 4-step scale (`--text-2xs` at `10px` through `--text-md` at `15px`) using native system UI fonts and tabular monospace numbers.
 - **Spacing:** Strict 4px grid (`--space-1` through `--space-6`).
 - **Radii:** Concentric geometry (`--radius-panel: 16px`, `--radius-card: 10px`, `--radius-control: 6px`, `--radius-badge: 4px`).
+- **Components:** Buttons and badges use a base class plus modifiers (`lens-btn lens-btn--quiet lens-btn--compact`, `lens-badge lens-badge--warn`), so shared structure lives in one rule.
 
 ---
 

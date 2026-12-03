@@ -173,7 +173,7 @@
 
       <footer class="lens-footer">
         <span>Drag header · Click items to locate</span>
-        <span><span class="lens-kbd">1–5</span> <span class="lens-kbd">Esc</span></span>
+        <span><span class="lens-badge lens-badge--key">1–5</span> <span class="lens-badge lens-badge--key">Esc</span></span>
       </footer>
     </aside>
   `;
@@ -587,7 +587,7 @@
           <div class="lens-readability-copy">
             <div class="lens-readability-top">
               <span class="lens-readability-title">Readability</span>
-              <span class="lens-mini-badge">Too short</span>
+              <span class="lens-badge lens-badge--uppercase">Too short</span>
             </div>
             <p class="lens-readability-desc">Needs at least 30 words of body copy to score.</p>
           </div>
@@ -704,7 +704,7 @@
 
     const moreBtn =
       groupCount > 3
-        ? `<button class="lens-contrast-more" type="button" data-contrast-more>
+        ? `<button class="lens-btn lens-btn--quiet lens-btn--block lens-btn--spaced lens-btn--roomy" type="button" data-contrast-more>
              ${state.contrastExpanded ? 'Show less' : `View all ${groupCount} styles`}
            </button>`
         : '';
@@ -1110,15 +1110,15 @@
 
     const canonicalBadge =
       d.canonicalStatus === 'self'
-        ? '<span class="lens-mini-badge lens-mini-badge--ok">Self</span>'
+        ? '<span class="lens-badge lens-badge--uppercase lens-badge--ok">Self</span>'
         : d.canonicalStatus === 'other'
-        ? '<span class="lens-mini-badge lens-mini-badge--warn">Different URL</span>'
-        : '<span class="lens-mini-badge lens-mini-badge--err">Missing</span>';
+        ? '<span class="lens-badge lens-badge--uppercase lens-badge--warn">Different URL</span>'
+        : '<span class="lens-badge lens-badge--uppercase lens-badge--err">Missing</span>';
 
     const schemaChips = d.schemas
       .map(
         (s, idx) => `
-        <button class="lens-chip ${state.openSchemaIndex === idx ? 'is-active' : ''}" data-schema-idx="${idx}">
+        <button class="lens-btn lens-btn--quiet ${state.openSchemaIndex === idx ? 'is-active' : ''}" data-schema-idx="${idx}">
           ${escapeHtml(s.type)}
         </button>
       `
@@ -1159,7 +1159,7 @@
           <div class="serp-site">
             <img class="serp-favicon" src="${escapeHtml(d.favicon)}" alt="" />
             <span class="serp-url">${escapeHtml(d.displayUrl)}</span>
-            <span class="serp-draft-tag" id="lens-serp-draft-tag" ${isDirty ? '' : 'hidden'}>Draft</span>
+            <span class="lens-badge lens-badge--warn serp-draft-tag" id="lens-serp-draft-tag" ${isDirty ? '' : 'hidden'}>Draft</span>
           </div>
           <div class="serp-editable" id="lens-serp-title-editable" title="Click to draft a title rewrite">
             <div
@@ -1223,10 +1223,10 @@
             </div>
           </div>
           <div class="serp-actions" id="lens-serp-actions" ${isDirty ? '' : 'hidden'}>
-            <button type="button" class="lens-mini-btn" id="lens-serp-reset">Reset</button>
+            <button type="button" class="lens-btn lens-btn--quiet lens-btn--compact" id="lens-serp-reset">Reset</button>
             <div class="serp-actions-group">
-              <button type="button" class="lens-mini-btn" id="lens-serp-copy-text">Copy text</button>
-              <button type="button" class="lens-mini-btn is-primary" id="lens-serp-copy-html">Copy &lt;meta&gt;</button>
+              <button type="button" class="lens-btn lens-btn--quiet lens-btn--compact" id="lens-serp-copy-text">Copy text</button>
+              <button type="button" class="lens-btn lens-btn--compact lens-btn--primary" id="lens-serp-copy-html">Copy &lt;meta&gt;</button>
             </div>
           </div>
           <div class="serp-hint-row" id="lens-serp-hint" ${isDirty ? 'hidden' : ''}>
@@ -1263,9 +1263,9 @@
       <section class="lens-panel-enter">
         <div class="lens-section-head">
           <span class="lens-section-label">Index &amp; Technical</span>
-          <div class="lens-chip-row">
-            <a class="lens-chip" href="${escapeHtml(d.origin)}/robots.txt" target="_blank" rel="noopener">robots.txt</a>
-            <a class="lens-chip" href="${escapeHtml(d.origin)}/sitemap.xml" target="_blank" rel="noopener">sitemap.xml</a>
+          <div class="lens-btn-row">
+            <a class="lens-btn lens-btn--quiet" href="${escapeHtml(d.origin)}/robots.txt" target="_blank" rel="noopener">robots.txt</a>
+            <a class="lens-btn lens-btn--quiet" href="${escapeHtml(d.origin)}/sitemap.xml" target="_blank" rel="noopener">sitemap.xml</a>
           </div>
         </div>
         <div class="lens-card">
@@ -1292,7 +1292,7 @@
         <div class="lens-section-head">
           <span class="lens-section-label">Structured Data (${d.schemas.length})</span>
         </div>
-        <div class="lens-chip-row">
+        <div class="lens-btn-row">
           ${schemaChips || '<span class="lens-kv-key">No JSON-LD detected</span>'}
         </div>
         ${schemaViewer}
@@ -1322,9 +1322,9 @@
       .map(
         (h, idx) => `
         <div class="lens-heading-item" data-level="${h.level}" data-heading-idx="${idx}" title="Click to scroll to heading">
-          <span class="lens-tag-badge ${h.level === 1 ? 'lens-tag-badge--h1' : ''}">${h.tag}</span>
+          <span class="lens-badge lens-badge--outline ${h.level === 1 ? 'lens-badge--accent' : ''}">${h.tag}</span>
           <span class="lens-heading-text">${escapeHtml(h.text)}</span>
-          ${h.skipped ? '<span class="lens-mini-badge lens-mini-badge--warn">Skipped</span>' : ''}
+          ${h.skipped ? '<span class="lens-badge lens-badge--uppercase lens-badge--warn">Skipped</span>' : ''}
         </div>
       `
       )
@@ -1334,7 +1334,7 @@
       <section class="lens-panel-enter">
         <div class="lens-section-head lens-section-head--outline">
           <span class="lens-section-label">Outline (${d.headings.length})</span>
-          <div class="lens-chip-row lens-section-actions">
+          <div class="lens-btn-row lens-section-actions">
             <button class="lens-btn ${state.showHeadingTags ? 'is-active' : ''}" id="lens-toggle-heading-tags" aria-pressed="${state.showHeadingTags}" title="${state.showHeadingTags ? 'Hide heading tags on the page' : 'Show heading tags on the page'}">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
               <span>Tags</span>
@@ -1460,7 +1460,7 @@
           .map((img) => {
             const origIdx = d.images.indexOf(img);
             const altBlock = img.missingAlt
-              ? `<span class="lens-mini-badge lens-mini-badge--err">${img.hasAltAttr ? 'Empty alt=""' : 'Missing alt'}</span>`
+              ? `<span class="lens-badge lens-badge--uppercase lens-badge--err">${img.hasAltAttr ? 'Empty alt=""' : 'Missing alt'}</span>`
               : `<div class="lens-img-alt">${escapeHtml(img.alt)}</div>`;
             const downloadBtn = img.src
               ? `<button class="lens-icon-btn lens-img-download" type="button" data-download-url="${escapeHtml(img.src)}" title="Download image" aria-label="Download image">${DOWNLOAD_ICON}</button>`
@@ -1489,9 +1489,9 @@
           <span class="lens-section-label">Images (${d.images.length})</span>
           <button class="lens-btn" id="lens-export-images">Export CSV</button>
         </div>
-        <div class="lens-chip-row" style="margin-bottom: var(--space-2-5);">
-          <button class="lens-chip ${state.imgFilter === 'all' ? 'is-active' : ''}" data-img-filter="all">All (${d.images.length})</button>
-          <button class="lens-chip ${state.imgFilter === 'missing' ? 'is-active' : ''}" data-img-filter="missing">Missing Alt (${missingCount})</button>
+        <div class="lens-btn-row" style="margin-bottom: var(--space-2-5);">
+          <button class="lens-btn lens-btn--quiet ${state.imgFilter === 'all' ? 'is-active' : ''}" data-img-filter="all">All (${d.images.length})</button>
+          <button class="lens-btn lens-btn--quiet ${state.imgFilter === 'missing' ? 'is-active' : ''}" data-img-filter="missing">Missing Alt (${missingCount})</button>
         </div>
         <div class="lens-img-list">${rows}</div>
       </section>
@@ -1522,10 +1522,10 @@
             <div class="lens-link-top">
               <span class="lens-link-anchor">${escapeHtml(link.anchor)}</span>
               <div class="lens-badges">
-                <span class="lens-mini-badge">${link.external ? 'Ext' : 'Int'}</span>
-                ${link.nofollow ? '<span class="lens-mini-badge lens-mini-badge--err">Nofollow</span>' : ''}
-                ${link.sponsored ? '<span class="lens-mini-badge lens-mini-badge--warn">Sponsored</span>' : ''}
-                ${link.weakAnchor ? '<span class="lens-mini-badge lens-mini-badge--warn">Vague</span>' : ''}
+                <span class="lens-badge lens-badge--uppercase">${link.external ? 'Ext' : 'Int'}</span>
+                ${link.nofollow ? '<span class="lens-badge lens-badge--uppercase lens-badge--err">Nofollow</span>' : ''}
+                ${link.sponsored ? '<span class="lens-badge lens-badge--uppercase lens-badge--warn">Sponsored</span>' : ''}
+                ${link.weakAnchor ? '<span class="lens-badge lens-badge--uppercase lens-badge--warn">Vague</span>' : ''}
               </div>
             </div>
             <div class="lens-link-href">${escapeHtml(link.href)}</div>
@@ -1539,18 +1539,18 @@
       <section class="lens-panel-enter">
         <div class="lens-section-head">
           <span class="lens-section-label">Links (${d.links.length})</span>
-          <div class="lens-chip-row">
-            <button class="lens-chip ${state.highlightLinks ? 'is-active' : ''}" id="lens-highlight-links">
+          <div class="lens-btn-row">
+            <button class="lens-btn lens-btn--quiet ${state.highlightLinks ? 'is-active' : ''}" id="lens-highlight-links">
               ${state.highlightLinks ? 'Highlights On' : 'Highlight'}
             </button>
             <button class="lens-btn" id="lens-export-links">CSV</button>
           </div>
         </div>
-        <div class="lens-chip-row" style="margin-bottom: var(--space-2-5);">
-          <button class="lens-chip ${state.linkFilter === 'all' ? 'is-active' : ''}" data-link-filter="all">All (${d.links.length})</button>
-          <button class="lens-chip ${state.linkFilter === 'internal' ? 'is-active' : ''}" data-link-filter="internal">Internal (${internalCount})</button>
-          <button class="lens-chip ${state.linkFilter === 'external' ? 'is-active' : ''}" data-link-filter="external">External (${externalCount})</button>
-          <button class="lens-chip ${state.linkFilter === 'nofollow' ? 'is-active' : ''}" data-link-filter="nofollow">Nofollow (${nofollowCount})</button>
+        <div class="lens-btn-row" style="margin-bottom: var(--space-2-5);">
+          <button class="lens-btn lens-btn--quiet ${state.linkFilter === 'all' ? 'is-active' : ''}" data-link-filter="all">All (${d.links.length})</button>
+          <button class="lens-btn lens-btn--quiet ${state.linkFilter === 'internal' ? 'is-active' : ''}" data-link-filter="internal">Internal (${internalCount})</button>
+          <button class="lens-btn lens-btn--quiet ${state.linkFilter === 'external' ? 'is-active' : ''}" data-link-filter="external">External (${externalCount})</button>
+          <button class="lens-btn lens-btn--quiet ${state.linkFilter === 'nofollow' ? 'is-active' : ''}" data-link-filter="nofollow">Nofollow (${nofollowCount})</button>
         </div>
         <div class="lens-link-list">${rows}</div>
       </section>
