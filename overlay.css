@@ -13,10 +13,10 @@
 /* Floating Shell */
 #lens-root {
   position: fixed;
-  top: 16px;
-  right: 16px;
+  top: var(--space-4);
+  right: var(--space-4);
   width: 396px;
-  max-height: calc(100vh - 32px);
+  max-height: calc(100vh - var(--space-4) * 2);
   display: flex;
   flex-direction: column;
   font-family: var(--font-sans);
@@ -467,7 +467,7 @@
 .serp-cut-mark {
   background: var(--serp-cut-bg);
   border-radius: var(--radius-badge);
-  padding: 0 2px;
+  padding: 0 var(--space-0-5);
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
@@ -745,9 +745,9 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  width: calc(100% + 12px);
-  margin: 0 -6px;
-  padding: 6px;
+  width: calc(100% + 2 * var(--space-1-5));
+  margin: 0 calc(var(--space-1-5) * -1);
+  padding: var(--space-1-5);
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
@@ -782,7 +782,7 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-0-5);
 }
 .lens-contrast-line {
   display: flex;
@@ -1064,7 +1064,7 @@
   align-items: center;
   justify-content: center;
   min-width: 26px;
-  padding: 2px 6px;
+  padding: var(--space-0-5) var(--space-1-5);
   border-radius: var(--radius-pill);
   font-family: var(--font-mono);
   font-size: var(--text-2xs);
@@ -1138,7 +1138,7 @@
   right: var(--space-2);
   font-family: var(--font-mono);
   font-size: var(--text-2xs);
-  padding: 2px 6px;
+  padding: var(--space-0-5) var(--space-1-5);
   border-radius: var(--radius-badge);
   background: rgba(9, 9, 11, 0.75);
   color: #ffffff;
