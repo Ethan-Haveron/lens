@@ -65,6 +65,11 @@
   box-sizing: border-box;
 }
 
+/* Keep the HTML hidden attribute authoritative even when a component sets display */
+[hidden] {
+  display: none !important;
+}
+
 /* Semantic Theme Tokens — Dark (Default) */
 :root,
 :host,
