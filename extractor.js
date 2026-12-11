@@ -50,34 +50,56 @@
     return extractWords(text).length;
   }
 
-  const NON_TEXT_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE']);
+  const NON_TEXT_TAGS = new Set(['script', 'style', 'noscript', 'template', 'svg']);
+  const READABILITY_SKIP_TAGS = new Set([
+    ...NON_TEXT_TAGS,
+    'pre',
+    'code',
+    'nav',
+    'header',
+    'footer',
+    'aside'
+  ]);
 
-  // Word count from an element without cloning it. Text inside script/style
-  // tags (e.g. Next.js inline payloads) would badly inflate raw textContent.
-  function countWordsInElement(el) {
-    if (!el) return 0;
-    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+  // Walk text nodes directly instead of cloning the tree. Cloning a large SPA
+  // DOM (e.g. Pinterest search) can exhaust the stack; pruning skipped
+  // subtrees here is both safer and faster.
+  function forEachTextNode(el, skipTags, cb) {
+    if (!el) return;
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
       acceptNode(node) {
-        const parent = node.parentElement;
-        if (!parent || NON_TEXT_TAGS.has(parent.tagName)) return NodeFilter.FILTER_REJECT;
+        if (node.nodeType === Node.ELEMENT_NODE) {
+          return skipTags.has(node.localName) || node.id === 'lens-extension-host'
+            ? NodeFilter.FILTER_REJECT
+            : NodeFilter.FILTER_SKIP;
+        }
         return NodeFilter.FILTER_ACCEPT;
       }
     });
-    let words = 0;
     let node;
     while ((node = walker.nextNode())) {
-      words += countWords(node.nodeValue);
+      if (node.nodeType === Node.TEXT_NODE) cb(node.nodeValue);
     }
+  }
+
+  function countWordsInElement(el) {
+    let words = 0;
+    forEachTextNode(el, NON_TEXT_TAGS, (text) => {
+      words += countWords(text);
+    });
     return words;
   }
 
+  function collectReadableText(el) {
+    const parts = [];
+    forEachTextNode(el, READABILITY_SKIP_TAGS, (text) => {
+      if (text && text.trim()) parts.push(text);
+    });
+    return parts.join(' ').replace(/\s+/g, ' ').trim();
+  }
+
   function getPageWordCount() {
-    if (!document.body) return 0;
-    const clone = document.body.cloneNode(true);
-    clone
-      .querySelectorAll('script, style, noscript, svg, template, #lens-extension-host')
-      .forEach((node) => node.remove());
-    return countWords(clone.textContent);
+    return countWordsInElement(document.body);
   }
 
   function countSyllables(word) {
@@ -129,21 +151,19 @@
 
       if (!rootEl) return { tooShort: true, wordCount: 0 };
 
-      const clone = rootEl.cloneNode(true);
-      clone
-        .querySelectorAll(
-          'script, style, noscript, svg, template, pre, code, nav, header, footer, aside, #lens-extension-host'
-        )
-        .forEach((node) => node.remove());
-
       // Pull paragraph/list copy when available so nav buttons don't skew sentence counts
-      const blocks = Array.from(clone.querySelectorAll('p, li'))
+      const blocks = Array.from(rootEl.querySelectorAll('p, li'))
+        .filter(
+          (el) =>
+            !el.closest(
+              'nav, header, footer, aside, pre, code, svg, template, #lens-extension-host'
+            )
+        )
         .map((el) => (el.textContent || '').replace(/\s+/g, ' ').trim())
         .filter((t) => t.split(' ').length >= 4);
 
-      const rawText = blocks.length >= 2
-        ? blocks.join('. ')
-        : (clone.textContent || '').replace(/\s+/g, ' ').trim();
+      const rawText =
+        blocks.length >= 2 ? blocks.join('. ') : collectReadableText(rootEl);
 
       const words = extractWords(rawText);
       const wordCount = words.length;
