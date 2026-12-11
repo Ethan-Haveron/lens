@@ -33,6 +33,7 @@ When Lens is open (and your cursor isn't inside an input field):
 
 lens-extension/
 ├── manifest.json   # Manifest V3 config (activeTab, scripting, storage, downloads)
+├── icons/          # Extension and toolbar icons (16/32/48/128 px)
 ├── background.js   # Toolbar toggle, stylesheet delivery & image downloads
 ├── techrules.js    # Bundled technology fingerprints (local, no network)
 ├── extractor.js    # On-demand DOM extractor for metadata, headings, media & links
