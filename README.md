@@ -2,7 +2,7 @@
 
 A calm, floating on-page SEO inspector for designers and content writers.
 
-Built with zero build tools, strict design system tokens (Zinc neutrals + concentric radii), Shadow DOM isolation, and minimal Chrome permissions.
+Built with zero build tools, strict design system tokens (dark neutral surfaces, one blue accent, concentric radii), Shadow DOM isolation, and minimal Chrome permissions.
 
 ---
 
@@ -37,6 +37,8 @@ lens-extension/
 ├── background.js   # Toolbar toggle, stylesheet delivery & image downloads
 ├── techrules.js    # Bundled technology fingerprints (local, no network)
 ├── extractor.js    # On-demand DOM extractor for metadata, headings, media & links
+├── tokens.css      # Shared design tokens (colour, type, spacing, motion, controls)
+├── DESIGN.md       # Full design-system reference (principles, tokens, components)
 ├── overlay.css     # Token-driven design system stylesheet (Shadow DOM isolated)
 ├── overlay.js      # Shadow DOM UI, drag controller, exports & micro-interactions
 └── README.md
@@ -57,12 +59,15 @@ lens-extension/
 
 ## Design System Architecture
 
-All styling in `overlay.css` is driven by CSS custom properties scoped to `:host` inside the Shadow DOM:
+All visual values live in `tokens.css` as CSS custom properties scoped to `:root` / `:host`; `overlay.css` only consumes semantic tokens:
 
-- **Color Scale:** Zinc neutral ramp (`--zinc-0` to `--zinc-950`) mapped to semantic surface, border, text, and status tokens (`--status-ok-*`, `--status-warn-*`, `--status-err-*`).
-- **Typography:** 4-step scale (`--text-2xs` at `10px` through `--text-md` at `15px`) using native system UI fonts and tabular monospace numbers.
-- **Spacing:** Strict 4px grid (`--space-1` through `--space-6`).
-- **Radii:** Concentric geometry (`--radius-panel: 16px`, `--radius-card: 10px`, `--radius-control: 6px`, `--radius-badge: 4px`).
+- **Surfaces & text:** Base `#161616`, raised `#202020`, hover `#2A2A2A`; primary text `#EDEDED`, secondary `#A1A1A1`; lines are white at 8%.
+- **Accent & status:** One blue accent (`#5AA2F0`) for focus rings, page highlights, selected states, and `ok` marks. Status tones stay inside the palette: blue for ok, neutral for warn, high-contrast inverse for err.
+- **Typography:** 6-step scale (`12 / 13 / 15 / 17 / 20 / 28`) at weights `400 / 500 / 600`. Geist is used in the design file; the build uses the native system stack with tabular monospace numbers.
+- **Spacing & radii:** Spacing runs `4 / 8 / 12 / 16 / 24 / 32` plus a 2px hairline for compact controls; corners are compact and squared off: `6 / 12 / 16 / pill` (control & badge, card, panel, dots & tracks).
+- **Controls:** Primary controls are 40–48px high; compact controls (tabs and SERP device toggle) are tightened further. Focus is a 2px `#5AA2F0` ring. The Rescan badge sits in a 44px-high hit area.
+- **Page highlight:** 2px `#5AA2F0` outline with a dark outer ring and a ~38% blue fill, mirrored as page-level tokens in `overlay.js`.
+- **Motion:** Press `120ms`, state change `200ms`, fade/rise `300ms`, height reveal `320ms`; reduced-motion preferences collapse these to instant.
 - **Components:** Buttons and badges use a base class plus modifiers (`lens-btn lens-btn--quiet lens-btn--compact`, `lens-badge lens-badge--warn`), so shared structure lives in one rule.
 
 ### Class conventions

@@ -1,14 +1,23 @@
 /* =========================================================================
    LENS SHARED DESIGN TOKENS
-   Primitive + semantic tokens for every Lens surface: Shadow DOM overlay,
-   side panel, popup, and options.
 
-   Groups:
-   - Type:   --text-2xs/xs/sm/md plus three line-height steps
-   - Space:  2px half-step, then a 4px grid
-   - Radii:  concentric panel/card/control/badge, plus pill
-   - Status: --status-{ok,warn,err}-{bg,fg,border}
-   Components use semantic tokens; primitives stay in this file.
+   Every visual value in overlay.css resolves from this file. Overlay rules
+   consume semantic tokens; raw scales, palette, motion and component
+   dimensions live here.
+
+   Design system:
+   - Spacing:   4 / 8 / 12 / 16 / 24 / 32
+   - Type:      12 / 13 / 15 / 17 / 20 / 28, weights 400 / 500 / 600
+                (Geist in the design file, system stack in the build)
+   - Corners:   6 / 12 / 16 / pill (compact, less rounded)
+   - Surfaces:  base #161616, raised #202020, hover #2A2A2A
+   - Text:      primary #EDEDED, secondary #A1A1A1
+   - Lines:     white at 8%
+   - Focus:     #5AA2F0, 2px ring
+   - Highlight: #5AA2F0, 2px with dark outer ring, ~38% fill
+   - Controls:  40–48px high; Rescan badge sits in a 44px hit area
+   - Motion:    press 120ms, change 200ms, fade/rise 280–320ms,
+                height change 320ms
    ========================================================================= */
 
 /* Reset host styles inside Shadow DOM without affecting standard HTML pages */
@@ -16,57 +25,185 @@
   all: initial;
 }
 
-/* Primitive Tokens — shared across document :root and Shadow DOM :host */
+/* Primitive + semantic tokens — shared by document :root and Shadow DOM :host */
 :root,
 :host {
-  /* Primitive Zinc Scale */
-  --zinc-0: #ffffff;
-  --zinc-50: #fafafa;
-  --zinc-100: #f4f4f5;
-  --zinc-200: #e4e4e7;
-  --zinc-300: #d4d4d8;
-  --zinc-400: #a1a1aa;
-  --zinc-500: #71717a;
-  --zinc-600: #52525b;
-  --zinc-800: #27272a;
-  --zinc-900: #18181b;
-  --zinc-950: #09090b;
+  /* ---------------------------------------------------------------------
+     Typography
+     --------------------------------------------------------------------- */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI",
+    Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono",
+    monospace;
 
-  /* Typography Scale (4-Step System) */
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
 
-  --text-2xs: 10px;
   --text-xs: 12px;
   --text-sm: 13px;
   --text-md: 15px;
+  --text-lg: 17px;
+  --text-xl: 20px;
+  --text-2xl: 28px;
 
   --leading-none: 1;
   --leading-tight: 1.25;
-  --leading-normal: 1.45;
+  --leading-normal: 1.5;
 
-  /* Spacing Scale (Strict 4px Grid) */
+  --tracking-tight: -0.02em;
+  --tracking-wide: 0.04em;
+
+  /* ---------------------------------------------------------------------
+     Spacing
+     --------------------------------------------------------------------- */
   --space-0-5: 2px;
   --space-1: 4px;
-  --space-1-5: 6px;
   --space-2: 8px;
-  --space-2-5: 10px;
   --space-3: 12px;
   --space-4: 16px;
   --space-6: 24px;
+  --space-8: 32px;
 
-  /* Concentric Radii (outer = inner + padding) */
-  --radius-panel: 16px;
-  --radius-card: 10px;
-  --radius-control: 6px;
-  --radius-badge: 4px;
+  /* ---------------------------------------------------------------------
+     Corners (compact concentric: panel 16, card 12, control 6, badge 6)
+     --------------------------------------------------------------------- */
+  --radius-sm: 6px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
   --radius-pill: 9999px;
 
-  /* Motion */
+  --radius-control: var(--radius-sm);
+  --radius-card: var(--radius-md);
+  --radius-panel: var(--radius-lg);
+  --radius-badge: var(--radius-sm);
+
+  /* ---------------------------------------------------------------------
+     Palette
+     --------------------------------------------------------------------- */
+  --color-base: #161616;
+  --color-raised: #202020;
+  --color-hover: #2a2a2a;
+  --color-text: #ededed;
+  --color-text-secondary: #a1a1a1;
+  --color-line: rgba(255, 255, 255, 0.08);
+  --color-focus: #5aa2f0;
+  --color-highlight-fill: rgba(90, 162, 240, 0.38);
+  --color-highlight-ring: rgba(0, 0, 0, 0.72);
+
+  /* ---------------------------------------------------------------------
+     Semantic surfaces, text & lines
+     --------------------------------------------------------------------- */
+  --surface-base: var(--color-base);
+  --surface-raised: var(--color-raised);
+  --surface-hover: var(--color-hover);
+
+  --surface-panel: var(--surface-base);
+  --surface-card: var(--surface-raised);
+  --surface-inset: var(--surface-base);
+  --surface-active: var(--surface-hover);
+  --surface-scrim: rgba(22, 22, 22, 0.82);
+
+  --line: var(--color-line);
+  --border-subtle: var(--line);
+  --border-default: var(--line);
+  --border-strong: var(--line);
+
+  --text-primary: var(--color-text);
+  --text-secondary: var(--color-text-secondary);
+  --text-muted: var(--color-text-secondary);
+
+  --accent: var(--color-focus);
+  --accent-fg: var(--surface-base);
+
+  /* Focus & page-level highlight */
+  --focus-ring: var(--color-focus);
+  --focus-width: 2px;
+  --focus-offset: 2px;
+  --highlight: var(--color-focus);
+  --highlight-width: 2px;
+  --highlight-ring: var(--color-highlight-ring);
+  --highlight-fill: var(--color-highlight-fill);
+
+  /* SERP preview */
+  --serp-title: var(--accent);
+  --serp-url: var(--text-secondary);
+  --serp-cut-bg: var(--highlight-fill);
+  --serp-cut-fg: var(--text-primary);
+
+  /* Status tones stay inside the palette: blue for ok, neutral for warn,
+     high-contrast inverse for err. `*-mark` drives fills, strokes and dots. */
+  --status-ok-bg: var(--surface-raised);
+  --status-ok-fg: var(--accent);
+  --status-ok-mark: var(--accent);
+  --status-ok-border: var(--line);
+
+  --status-warn-bg: var(--surface-hover);
+  --status-warn-fg: var(--text-primary);
+  --status-warn-mark: var(--text-secondary);
+  --status-warn-border: var(--line);
+
+  --status-err-bg: var(--text-primary);
+  --status-err-fg: var(--surface-base);
+  --status-err-mark: var(--text-primary);
+  --status-err-border: transparent;
+
+  --status-idle-bg: transparent;
+  --status-idle-fg: var(--text-secondary);
+  --status-idle-border: var(--line);
+
+  /* ---------------------------------------------------------------------
+     Stroke, elevation & blur
+     --------------------------------------------------------------------- */
+  --stroke-width: 1px;
+  --shadow-color: rgba(0, 0, 0, 0.44);
+  --shadow-color-soft: rgba(0, 0, 0, 0.28);
+
+  --shadow-panel:
+    0 0 0 var(--stroke-width) var(--line),
+    0 var(--space-6) calc(var(--space-8) * 2) var(--shadow-color),
+    0 var(--space-1) var(--space-4) var(--shadow-color-soft);
+  --shadow-pill: 0 0 0 var(--stroke-width) var(--line);
+  --shadow-tag: 0 var(--space-1) var(--space-2) var(--shadow-color-soft);
+
+  --blur-sm: 8px;
+  --blur-md: 12px;
+
+  /* ---------------------------------------------------------------------
+     Controls & component dimensions
+     --------------------------------------------------------------------- */
+  --control-height-sm: 40px;
+  --control-height-md: 44px;
+  --control-height-lg: 48px;
+  --control-hit-rescan: 44px;
+  --control-icon-size: 40px;
+  --control-padding-x: var(--space-4);
+  --control-padding-x-compact: var(--space-3);
+
+  --panel-width: 420px;
+  --scrollbar-size: var(--space-2);
+  --thumb-size: calc(var(--space-6) * 2);
+  --gauge-width: 76px;
+  --gauge-height: 44px;
+  --gauge-stroke: 6px;
+  --json-max-height: calc(var(--space-8) * 5);
+
+  --opacity-subtle: 0.4;
+  --opacity-muted: 0.55;
+  --opacity-placeholder: 0.72;
+
+  /* ---------------------------------------------------------------------
+     Motion
+     --------------------------------------------------------------------- */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --ease-spring: cubic-bezier(0.34, 1.35, 0.64, 1);
-  --duration-fast: 120ms;
-  --duration-base: 220ms;
+
+  --duration-press: 120ms;
+  --duration-change: 200ms;
+  --duration-fade-rise: 300ms;
+  --duration-height: 320ms;
+  --duration-instant: 0.01ms;
+
+  color-scheme: dark;
 }
 
 *, *::before, *::after {
@@ -76,55 +213,4 @@
 /* Keep the HTML hidden attribute authoritative even when a component sets display */
 [hidden] {
   display: none !important;
-}
-
-/* Semantic Theme Tokens — Dark */
-:root,
-:host {
-  --surface-panel: rgba(24, 24, 27, 0.92);
-  --surface-card: rgba(39, 39, 42, 0.65);
-  --surface-muted: rgba(39, 39, 42, 0.95);
-  --surface-hover: rgba(255, 255, 255, 0.06);
-  --surface-active: var(--zinc-800);
-
-  --border-subtle: rgba(255, 255, 255, 0.07);
-  --border-default: rgba(255, 255, 255, 0.11);
-  --border-strong: rgba(255, 255, 255, 0.18);
-
-  --text-primary: var(--zinc-50);
-  --text-secondary: var(--zinc-400);
-  --text-muted: var(--zinc-500);
-
-  --accent: var(--zinc-50);
-  --accent-fg: var(--zinc-950);
-
-  /* SERP Preview Tokens */
-  --serp-title: #8ab4f8;
-  --serp-url: #bdc1c6;
-  --serp-cut-bg: rgba(244, 63, 94, 0.16);
-  --serp-cut-fg: #fda4af;
-
-  /* Status Tokens */
-  --status-ok-bg: rgba(16, 185, 129, 0.14);
-  --status-ok-fg: #34d399;
-  --status-ok-border: rgba(16, 185, 129, 0.28);
-
-  --status-warn-bg: rgba(245, 158, 11, 0.15);
-  --status-warn-fg: #fbbf24;
-  --status-warn-border: rgba(245, 158, 11, 0.3);
-
-  --status-err-bg: rgba(244, 63, 94, 0.16);
-  --status-err-fg: #fb7185;
-  --status-err-border: rgba(244, 63, 94, 0.3);
-
-  /* Elevation */
-  --shadow-panel:
-    0 0 0 1px rgba(255, 255, 255, 0.1),
-    0 20px 44px -8px rgba(0, 0, 0, 0.6),
-    0 6px 14px -2px rgba(0, 0, 0, 0.35);
-  --shadow-pill:
-    0 1px 3px rgba(0, 0, 0, 0.4),
-    0 0 0 1px rgba(255, 255, 255, 0.08);
-
-  color-scheme: dark;
 }

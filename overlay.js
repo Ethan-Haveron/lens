@@ -15,29 +15,55 @@
     existingHost.remove();
   }
 
-  // Inject lightweight host-page styles solely for scroll-to-element flashes & link highlights
+  // Inject lightweight host-page styles solely for scroll-to-element flashes & link highlights.
+  // These page-level tokens mirror the design-system highlight tokens in tokens.css,
+  // since host-page rules live outside the shadow root.
   if (!document.getElementById(PAGE_STYLE_ID)) {
     const pageStyle = document.createElement('style');
     pageStyle.id = PAGE_STYLE_ID;
     pageStyle.textContent = `
+      :root {
+        --lens-highlight: #5aa2f0;
+        --lens-highlight-width: 2px;
+        --lens-highlight-fill: rgba(90, 162, 240, 0.38);
+        --lens-highlight-ring: rgba(0, 0, 0, 0.72);
+        --lens-highlight-ring-width: 6px;
+        --lens-highlight-radius: 6px;
+        --lens-highlight-duration: 320ms;
+        --lens-highlight-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+      }
       .lens-page-flash {
-        outline: 2px solid #f59e0b !important;
-        outline-offset: 6px !important;
-        border-radius: 6px !important;
-        background-color: rgba(245, 158, 11, 0.16) !important;
-        transition: background-color 0.35s ease, outline-color 0.35s ease !important;
+        outline: var(--lens-highlight-width) solid var(--lens-highlight) !important;
+        outline-offset: var(--lens-highlight-width) !important;
+        border-radius: var(--lens-highlight-radius) !important;
+        background-color: var(--lens-highlight-fill) !important;
+        box-shadow: 0 0 0 var(--lens-highlight-ring-width) var(--lens-highlight-ring) !important;
+        transition:
+          background-color var(--lens-highlight-duration) var(--lens-highlight-ease),
+          outline-color var(--lens-highlight-duration) var(--lens-highlight-ease),
+          box-shadow var(--lens-highlight-duration) var(--lens-highlight-ease) !important;
       }
       .lens-highlight-links a[data-lens-nofollow="true"] {
-        background: rgba(244, 63, 94, 0.16) !important;
-        outline: 1.5px dashed #e11d48 !important;
-        outline-offset: 2px !important;
-        border-radius: 3px !important;
+        background: var(--lens-highlight-fill) !important;
+        outline: var(--lens-highlight-width) dashed var(--lens-highlight) !important;
+        outline-offset: var(--lens-highlight-width) !important;
+        border-radius: var(--lens-highlight-radius) !important;
+        box-shadow: 0 0 0 var(--lens-highlight-ring-width) var(--lens-highlight-ring) !important;
+        transition:
+          background-color var(--lens-highlight-duration) var(--lens-highlight-ease),
+          outline-color var(--lens-highlight-duration) var(--lens-highlight-ease),
+          box-shadow var(--lens-highlight-duration) var(--lens-highlight-ease) !important;
       }
       .lens-highlight-links a[data-lens-ext="true"]:not([data-lens-nofollow="true"]) {
-        background: rgba(59, 130, 246, 0.14) !important;
-        outline: 1.5px solid rgba(59, 130, 246, 0.65) !important;
-        outline-offset: 2px !important;
-        border-radius: 3px !important;
+        background: var(--lens-highlight-fill) !important;
+        outline: var(--lens-highlight-width) solid var(--lens-highlight) !important;
+        outline-offset: var(--lens-highlight-width) !important;
+        border-radius: var(--lens-highlight-radius) !important;
+        box-shadow: 0 0 0 var(--lens-highlight-ring-width) var(--lens-highlight-ring) !important;
+        transition:
+          background-color var(--lens-highlight-duration) var(--lens-highlight-ease),
+          outline-color var(--lens-highlight-duration) var(--lens-highlight-ease),
+          box-shadow var(--lens-highlight-duration) var(--lens-highlight-ease) !important;
       }
       /* On-page heading tags — toggled from the Outline tab. Drawn in the
          shadow-root overlay layer, never inside the host page's flow. */
@@ -129,11 +155,14 @@
               <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
             </svg>
           </button>
-          <button class="lens-icon-btn" id="lens-refresh-btn" title="Re-scan page" aria-label="Re-scan page">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="23 4 23 10 17 10"></polyline>
-              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
-            </svg>
+          <button class="lens-rescan" id="lens-refresh-btn" title="Rescan page" aria-label="Rescan page">
+            <span class="lens-rescan-badge">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="23 4 23 10 17 10"></polyline>
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+              </svg>
+              <span>Rescan</span>
+            </span>
           </button>
           <button class="lens-icon-btn" id="lens-close-btn" title="Close (Esc)" aria-label="Close Lens">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -754,12 +783,8 @@
       .join('');
 
     const detailHtml = activeDetail
-      ? `
-        <div class="lens-vital-detail">
-          <span><strong>${activeDetail.label}:</strong> ${escapeHtml(activeDetail.detail)}</span>
-          <span class="lens-vital-target">${escapeHtml(activeDetail.target)}</span>
-        </div>
-      `
+      ? `<span><strong>${activeDetail.label}:</strong> ${escapeHtml(activeDetail.detail)}</span>
+         <span class="lens-vital-target">${escapeHtml(activeDetail.target)}</span>`
       : '';
 
     return `
@@ -770,7 +795,11 @@
         </span>
       </div>
       <div class="lens-vitals">${tiles}</div>
-      ${detailHtml}
+      <div class="lens-vital-detail-shell${activeDetail ? '' : ' is-collapsed'}" id="lens-vital-detail-shell" aria-hidden="${activeDetail ? 'false' : 'true'}">
+        <div class="lens-vital-detail-clip">
+          <div class="lens-vital-detail" id="lens-vital-detail" role="status">${detailHtml}</div>
+        </div>
+      </div>
     `;
   }
 
@@ -791,12 +820,40 @@
     bindVitalEvents(sec);
   }
 
+  function updateVitalSelectionInPlace(containerEl) {
+    const metrics = state.data?.vitals?.metrics;
+    if (!metrics) return;
+    const activeDetail = state.selectedVital ? metrics[state.selectedVital] : null;
+
+    containerEl.querySelectorAll('[data-vital-key]').forEach((btn) => {
+      const isSelected = btn.dataset.vitalKey === state.selectedVital;
+      btn.classList.toggle('is-selected', isSelected);
+      btn.setAttribute('aria-expanded', isSelected ? 'true' : 'false');
+    });
+
+    const shell = containerEl.querySelector('#lens-vital-detail-shell');
+    const detail = containerEl.querySelector('#lens-vital-detail');
+    if (!shell || !detail) return;
+
+    if (activeDetail) {
+      detail.innerHTML = `
+        <span><strong>${activeDetail.label}:</strong> ${escapeHtml(activeDetail.detail)}</span>
+        <span class="lens-vital-target">${escapeHtml(activeDetail.target)}</span>
+      `;
+      shell.classList.remove('is-collapsed');
+      shell.setAttribute('aria-hidden', 'false');
+    } else {
+      shell.classList.add('is-collapsed');
+      shell.setAttribute('aria-hidden', 'true');
+    }
+  }
+
   function bindVitalEvents(containerEl) {
     containerEl.querySelectorAll('[data-vital-key]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const key = btn.dataset.vitalKey;
         state.selectedVital = state.selectedVital === key ? null : key;
-        refreshVitalsSectionInPlace();
+        updateVitalSelectionInPlace(containerEl);
       });
     });
   }
