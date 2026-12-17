@@ -117,18 +117,7 @@
   container.innerHTML = `
     <aside id="lens-root" data-theme="dark" role="dialog" aria-label="Lens SEO Inspector">
       <header class="lens-header" id="lens-drag-handle">
-        <div class="lens-brand">
-          <div class="lens-mark" aria-hidden="true">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
-              <circle cx="12" cy="12" r="8.5"></circle>
-              <circle cx="12" cy="12" r="3"></circle>
-            </svg>
-          </div>
-          <div class="lens-title-wrap">
-            <span class="lens-name">Lens</span>
-            <span class="lens-domain" id="lens-domain"></span>
-          </div>
-        </div>
+        <span class="lens-domain" id="lens-domain"></span>
 
         <div class="lens-header-actions">
           <span class="lens-pill lens-pill--ok" id="lens-index-pill">
