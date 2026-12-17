@@ -1,5 +1,5 @@
 // Lens — Floating Shadow DOM Overlay Controller
-// Dark mode default, persistent theme via chrome.storage.local, zero host-CSS leakage.
+// Dark-only theme, zero host-CSS leakage.
 
 (() => {
   const HOST_ID = 'lens-extension-host';
@@ -115,7 +115,7 @@
 
   const container = document.createElement('div');
   container.innerHTML = `
-    <aside id="lens-root" data-theme="dark" role="dialog" aria-label="Lens SEO Inspector">
+    <aside id="lens-root" role="dialog" aria-label="Lens SEO Inspector">
       <header class="lens-header" id="lens-drag-handle">
         <span class="lens-domain" id="lens-domain"></span>
 
@@ -134,9 +134,6 @@
               <polyline points="23 4 23 10 17 10"></polyline>
               <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
             </svg>
-          </button>
-          <button class="lens-icon-btn" id="lens-theme-btn" title="Toggle light / dark mode" aria-label="Toggle theme">
-            <svg id="lens-theme-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></svg>
           </button>
           <button class="lens-icon-btn" id="lens-close-btn" title="Close (Esc)" aria-label="Close Lens">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -176,8 +173,6 @@
   const tabs = Array.from(shadow.querySelectorAll('.lens-tab'));
   const copySummaryBtn = shadow.getElementById('lens-copy-summary-btn');
   const refreshBtn = shadow.getElementById('lens-refresh-btn');
-  const themeBtn = shadow.getElementById('lens-theme-btn');
-  const themeIcon = shadow.getElementById('lens-theme-icon');
   const closeBtn = shadow.getElementById('lens-close-btn');
   const dragHandle = shadow.getElementById('lens-drag-handle');
 
@@ -197,17 +192,6 @@
     httpHeaders: { loading: true, xRobotsTag: '', status: null, unavailable: false },
     data: null
   };
-
-  const SUN_ICON =
-    '<circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>';
-  const MOON_ICON =
-    '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>';
-
-  function applyTheme(theme) {
-    const resolved = theme === 'light' ? 'light' : 'dark';
-    root.setAttribute('data-theme', resolved);
-    themeIcon.innerHTML = resolved === 'dark' ? SUN_ICON : MOON_ICON;
-  }
 
   function escapeHtml(str) {
     return String(str ?? '')
@@ -1949,12 +1933,6 @@
   refreshBtn.addEventListener('click', () => scanAndRender());
   closeBtn.addEventListener('click', () => hidePanel());
 
-  themeBtn.addEventListener('click', () => {
-    const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-    applyTheme(next);
-    chrome.storage?.local?.set({ lensTheme: next });
-  });
-
   // Keyboard shortcuts (1-5 and Esc) when not typing inside a page or Lens input
   document.addEventListener('keydown', (e) => {
     if (root.classList.contains('is-hidden')) return;
@@ -2067,16 +2045,6 @@
     });
   }
 
-  // Boot with Dark Mode default (or saved user preference) and sync live across tabs/surfaces
-  applyTheme('dark');
-  chrome.storage?.local?.get(['lensTheme'], (res) => {
-    if (res?.lensTheme) applyTheme(res.lensTheme);
-  });
-  chrome.storage?.onChanged?.addListener((changes, areaName) => {
-    if (areaName === 'local' && changes.lensTheme?.newValue) {
-      applyTheme(changes.lensTheme.newValue);
-    }
-  });
   scanAndRender();
   startRouteWatcher();
 })();

@@ -78,10 +78,9 @@
   display: none !important;
 }
 
-/* Semantic Theme Tokens — Dark (Default) */
+/* Semantic Theme Tokens — Dark */
 :root,
-:host,
-[data-theme="dark"] {
+:host {
   --surface-panel: rgba(24, 24, 27, 0.92);
   --surface-card: rgba(39, 39, 42, 0.65);
   --surface-muted: rgba(39, 39, 42, 0.95);
@@ -128,56 +127,4 @@
     0 0 0 1px rgba(255, 255, 255, 0.08);
 
   color-scheme: dark;
-}
-
-/* Semantic Theme Tokens — Light */
-:root[data-theme="light"],
-:host([data-theme="light"]),
-[data-theme="light"] {
-  --surface-panel: rgba(255, 255, 255, 0.92);
-  --surface-card: var(--zinc-0);
-  --surface-muted: var(--zinc-100);
-  --surface-hover: rgba(24, 24, 27, 0.045);
-  --surface-active: var(--zinc-0);
-
-  --border-subtle: rgba(24, 24, 27, 0.07);
-  --border-default: var(--zinc-200);
-  --border-strong: var(--zinc-300);
-
-  --text-primary: var(--zinc-900);
-  --text-secondary: var(--zinc-600);
-  --text-muted: var(--zinc-400);
-
-  --accent: var(--zinc-900);
-  --accent-fg: var(--zinc-0);
-
-  /* SERP Preview Tokens */
-  --serp-title: #1a0dab;
-  --serp-url: #202124;
-  --serp-cut-bg: rgba(225, 29, 72, 0.11);
-  --serp-cut-fg: #be123c;
-
-  /* Status Tokens */
-  --status-ok-bg: rgba(16, 185, 129, 0.1);
-  --status-ok-fg: #047857;
-  --status-ok-border: rgba(16, 185, 129, 0.24);
-
-  --status-warn-bg: rgba(245, 158, 11, 0.11);
-  --status-warn-fg: #b45309;
-  --status-warn-border: rgba(245, 158, 11, 0.28);
-
-  --status-err-bg: rgba(244, 63, 94, 0.1);
-  --status-err-fg: #be123c;
-  --status-err-border: rgba(244, 63, 94, 0.25);
-
-  /* Elevation */
-  --shadow-panel:
-    0 0 0 1px rgba(24, 24, 27, 0.08),
-    0 12px 32px -4px rgba(24, 24, 27, 0.14),
-    0 4px 10px -2px rgba(24, 24, 27, 0.06);
-  --shadow-pill:
-    0 1px 2px rgba(24, 24, 27, 0.08),
-    0 0 0 1px rgba(24, 24, 27, 0.04);
-
-  color-scheme: light;
 }

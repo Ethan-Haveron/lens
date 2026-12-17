@@ -8,7 +8,7 @@ Built with zero build tools, strict design system tokens (Zinc neutrals + concen
 
 ## Features
 
-- **Floating, Draggable Overlay** — Stays out of your way while you scroll and inspect live pages. Defaults to **Dark mode** with full Light mode parity (saved automatically).
+- **Floating, Draggable Overlay** — Stays out of your way while you scroll and inspect live pages in a calm **dark** theme.
 - **Overview** — Live Google SERP preview with Title and Meta Description length meters, word count, estimated reading time, a WCAG AA text-contrast audit (click a failing style to highlight every place it appears), canonical status (`Self` / `Different URL` / `Missing`), robots directive, quick links to `robots.txt` and `sitemap.xml`, and expandable JSON-LD schema chips.
 - **Outline** — Indented H1–H6 hierarchy with warnings for missing/multiple H1s and skipped heading levels. Click any heading to scroll to and flash it on the page, or copy the full outline as Markdown. Toggle **Tags** to show an `H1`–`H6` pill beside each heading on the live page; badges sit in the margin and never affect the page's layout.
 - **Social** — Rendered Open Graph link-share card with actual loaded image dimensions (flags images under `1200×630`) and metadata fallback notices.
@@ -32,7 +32,7 @@ When Lens is open (and your cursor isn't inside an input field):
 ## Project Structure
 
 lens-extension/
-├── manifest.json   # Manifest V3 config (activeTab, scripting, storage, downloads)
+├── manifest.json   # Manifest V3 config (activeTab, scripting, downloads)
 ├── icons/          # Extension and toolbar icons (16/32/48/128 px)
 ├── background.js   # Toolbar toggle, stylesheet delivery & image downloads
 ├── techrules.js    # Bundled technology fingerprints (local, no network)
@@ -77,10 +77,9 @@ All styling in `overlay.css` is driven by CSS custom properties scoped to `:host
 
 ## Permissions & Privacy
 
-Lens uses only `activeTab`, `scripting`, `storage`, and `downloads`.
+Lens uses only `activeTab`, `scripting`, and `downloads`.
 
 - Nothing runs in the background on pages you haven't clicked to inspect.
 - Zero analytics, zero external API calls, and zero tracking.
 - Tech Stack detection runs entirely in the page: it matches the bundled `techrules.js` fingerprints against the DOM, asset URLs, cookies, and the page's own same-origin `HEAD` response headers. It never contacts a third-party service, so hosting/IP/ASN lookup is intentionally out of scope.
-- `storage` is used solely to remember your Dark/Light theme preference.
 - `downloads` is used only when you click the download button on an image audit row; Lens never reads your download history.
