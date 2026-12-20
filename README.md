@@ -2,7 +2,7 @@
 
 A calm, floating on-page SEO inspector for designers and content writers.
 
-Built with zero build tools, strict design system tokens (Zinc neutrals + concentric radii), Shadow DOM isolation, and minimal Chrome permissions.
+Built with zero build tools, strict design system tokens (neutral dark surfaces + concentric radii), Shadow DOM isolation, and minimal Chrome permissions.
 
 ---
 
@@ -59,7 +59,7 @@ lens-extension/
 
 All styling in `overlay.css` is driven by CSS custom properties scoped to `:host` inside the Shadow DOM:
 
-- **Color Scale:** Zinc neutral ramp (`--zinc-0` to `--zinc-950`) mapped to semantic surface, border, text, and status tokens (`--status-ok-*`, `--status-warn-*`, `--status-err-*`).
+- **Color Scale:** Dark neutral surfaces (`#161616` panel, `#202020` cards, `#2A2A2A` hover) mapped to semantic surface, border, text, and traffic-light status tokens (`--status-ok-*`, `--status-warn-*`, `--status-err-*`). Blue (`#5AA2F0`) is reserved for the on-page heading highlight.
 - **Typography:** 4-step scale (`--text-2xs` at `10px` through `--text-md` at `15px`) using native system UI fonts and tabular monospace numbers.
 - **Spacing:** Strict 4px grid (`--space-1` through `--space-6`).
 - **Radii:** Concentric geometry (`--radius-panel: 16px`, `--radius-card: 10px`, `--radius-control: 6px`, `--radius-badge: 4px`).

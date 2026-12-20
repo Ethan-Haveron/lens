@@ -81,22 +81,28 @@
 /* Semantic Theme Tokens — Dark */
 :root,
 :host {
-  --surface-panel: rgba(24, 24, 27, 0.92);
-  --surface-card: rgba(39, 39, 42, 0.65);
-  --surface-muted: rgba(39, 39, 42, 0.95);
-  --surface-hover: rgba(255, 255, 255, 0.06);
-  --surface-active: var(--zinc-800);
+  --surface-panel: #161616;
+  --surface-card: #202020;
+  --surface-muted: #161616;
+  --surface-hover: #2a2a2a;
+  --surface-active: #2a2a2a;
 
-  --border-subtle: rgba(255, 255, 255, 0.07);
-  --border-default: rgba(255, 255, 255, 0.11);
-  --border-strong: rgba(255, 255, 255, 0.18);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-default: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
 
-  --text-primary: var(--zinc-50);
-  --text-secondary: var(--zinc-400);
+  --text-primary: #ededed;
+  --text-secondary: #a1a1a1;
   --text-muted: var(--zinc-500);
 
+  /* Panel accent stays neutral — blue is reserved for on-page highlights */
   --accent: var(--zinc-50);
   --accent-fg: var(--zinc-950);
+
+  /* On-page highlight (heading flash only) */
+  --highlight: #5aa2f0;
+  --highlight-fill: rgba(90, 162, 240, 0.38);
+  --highlight-ring: rgba(0, 0, 0, 0.72);
 
   /* SERP Preview Tokens */
   --serp-title: #8ab4f8;
@@ -119,12 +125,13 @@
 
   /* Elevation */
   --shadow-panel:
-    0 0 0 1px rgba(255, 255, 255, 0.1),
-    0 20px 44px -8px rgba(0, 0, 0, 0.6),
-    0 6px 14px -2px rgba(0, 0, 0, 0.35);
+    0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 24px 64px rgba(0, 0, 0, 0.44),
+    0 4px 16px rgba(0, 0, 0, 0.28);
   --shadow-pill:
     0 1px 3px rgba(0, 0, 0, 0.4),
     0 0 0 1px rgba(255, 255, 255, 0.08);
+  --shadow-tag: 0 1px 4px rgba(0, 0, 0, 0.28);
 
   color-scheme: dark;
 }

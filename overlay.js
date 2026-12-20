@@ -20,12 +20,21 @@
     const pageStyle = document.createElement('style');
     pageStyle.id = PAGE_STYLE_ID;
     pageStyle.textContent = `
+      :root {
+        --lens-highlight: #5aa2f0;
+        --lens-highlight-fill: rgba(90, 162, 240, 0.38);
+        --lens-highlight-ring: rgba(0, 0, 0, 0.72);
+      }
       .lens-page-flash {
-        outline: 2px solid #f59e0b !important;
-        outline-offset: 6px !important;
+        outline: 2px solid var(--lens-highlight) !important;
+        outline-offset: 2px !important;
         border-radius: 6px !important;
-        background-color: rgba(245, 158, 11, 0.16) !important;
-        transition: background-color 0.35s ease, outline-color 0.35s ease !important;
+        background-color: var(--lens-highlight-fill) !important;
+        box-shadow: 0 0 0 6px var(--lens-highlight-ring) !important;
+        transition:
+          background-color 0.32s cubic-bezier(0.2, 0.8, 0.2, 1),
+          outline-color 0.32s cubic-bezier(0.2, 0.8, 0.2, 1),
+          box-shadow 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) !important;
       }
       .lens-highlight-links a[data-lens-nofollow="true"] {
         background: rgba(244, 63, 94, 0.16) !important;
@@ -129,11 +138,14 @@
               <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
             </svg>
           </button>
-          <button class="lens-icon-btn" id="lens-refresh-btn" title="Re-scan page" aria-label="Re-scan page">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="23 4 23 10 17 10"></polyline>
-              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
-            </svg>
+          <button class="lens-rescan" id="lens-refresh-btn" title="Rescan page" aria-label="Rescan page">
+            <span class="lens-rescan-badge">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="23 4 23 10 17 10"></polyline>
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+              </svg>
+              <span>Rescan</span>
+            </span>
           </button>
           <button class="lens-icon-btn" id="lens-close-btn" title="Close (Esc)" aria-label="Close Lens">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
