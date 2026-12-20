@@ -92,8 +92,19 @@
     });
   }
 
+  let stylesReady = false;
+  let pendingEntrance = true;
+  let entranceTimer = null;
+  let pendingVitalsRefresh = false;
+  let pendingTechRefresh = false;
+
   function finishStyles() {
+    stylesReady = true;
     host.style.visibility = '';
+    if (pendingEntrance) {
+      pendingEntrance = false;
+      requestAnimationFrame(() => playEntrance());
+    }
   }
 
   try {
@@ -789,7 +800,7 @@
   function renderVitalsSection(v) {
     if (!v || !v.metrics) return '';
     return `
-      <section class="lens-panel-enter" id="lens-vitals-section">
+      <section id="lens-vitals-section">
         ${renderVitalsInner(v)}
       </section>
     `;
@@ -797,6 +808,10 @@
 
   function refreshVitalsSectionInPlace() {
     if (state.activeTab !== 'overview' || !state.data?.vitals) return;
+    if (bodyEl.classList.contains('is-entering')) {
+      pendingVitalsRefresh = true;
+      return;
+    }
     const sec = shadow.getElementById('lens-vitals-section');
     if (!sec) return;
     sec.innerHTML = renderVitalsInner(state.data.vitals);
@@ -1032,11 +1047,15 @@
   }
 
   function renderTechSection(d) {
-    return `<section class="lens-panel-enter" id="lens-tech-section">${renderTechInner(d)}</section>`;
+    return `<section id="lens-tech-section">${renderTechInner(d)}</section>`;
   }
 
   function refreshTechInPlace() {
     if (state.activeTab !== 'overview' || !state.data) return;
+    if (bodyEl.classList.contains('is-entering')) {
+      pendingTechRefresh = true;
+      return;
+    }
     const section = shadow.getElementById('lens-tech-section');
     if (!section) return;
     section.innerHTML = renderTechInner(state.data);
@@ -1116,7 +1135,7 @@
         : '';
 
     return `
-      <section class="lens-panel-enter">
+      <section>
         <div class="lens-section-head">
           <span class="lens-section-label">Google SERP Preview</span>
           <div class="lens-device-seg" role="group" aria-label="SERP viewport">
@@ -1221,7 +1240,7 @@
         </div>
       </section>
 
-      <section class="lens-panel-enter">
+      <section>
         <div class="lens-section-head">
           <span class="lens-section-label">Content &amp; Readability</span>
         </div>
@@ -1245,7 +1264,7 @@
 
       ${renderVitalsSection(d.vitals)}
 
-      <section class="lens-panel-enter">
+      <section>
         <div class="lens-section-head">
           <span class="lens-section-label">Index &amp; Technical</span>
           <div class="lens-btn-row">
@@ -1273,7 +1292,7 @@
 
       ${renderTechSection(d)}
 
-      <section class="lens-panel-enter">
+      <section>
         <div class="lens-section-head">
           <span class="lens-section-label">Structured Data (${d.schemas.length})</span>
         </div>
@@ -1287,7 +1306,7 @@
 
   function renderOutline(d) {
     if (!d.headings.length) {
-      return '<div class="lens-empty lens-panel-enter">No headings (H1–H6) found on this page.</div>';
+      return '<div class="lens-empty">No headings (H1–H6) found on this page.</div>';
     }
 
     const skippedCount = d.headings.filter((h) => h.skipped).length;
@@ -1316,7 +1335,7 @@
       .join('');
 
     return `
-      <section class="lens-panel-enter">
+      <section>
         <div class="lens-section-head lens-section-head--outline">
           <span class="lens-section-label">Outline (${d.headings.length})</span>
           <div class="lens-btn-row lens-section-actions">
@@ -1390,7 +1409,7 @@
       : '';
 
     return `
-      <section class="lens-panel-enter">
+      <section>
         <div class="lens-section-head">
           <span class="lens-section-label">Link Share Preview</span>
           <span class="lens-pill ${d.og.twitterCard ? 'lens-pill--ok' : 'lens-pill--warn'}">
@@ -1408,7 +1427,7 @@
         ${calloutHtml}
       </section>
 
-      <section class="lens-panel-enter">
+      <section>
         <div class="lens-section-head">
           <span class="lens-section-label">Open Graph Tags</span>
         </div>
@@ -1434,7 +1453,7 @@
 
   function renderImages(d) {
     if (!d.images.length) {
-      return '<div class="lens-empty lens-panel-enter">No images found on this page.</div>';
+      return '<div class="lens-empty">No images found on this page.</div>';
     }
 
     const missingCount = d.images.filter((i) => i.missingAlt).length;
@@ -1469,7 +1488,7 @@
       : '<div class="lens-empty">Every image on this page has alt text.</div>';
 
     return `
-      <section class="lens-panel-enter">
+      <section>
         <div class="lens-section-head">
           <span class="lens-section-label">Images (${d.images.length})</span>
           <button class="lens-btn" id="lens-export-images">Export CSV</button>
@@ -1485,7 +1504,7 @@
 
   function renderLinks(d) {
     if (!d.links.length) {
-      return '<div class="lens-empty lens-panel-enter">No links found on this page.</div>';
+      return '<div class="lens-empty">No links found on this page.</div>';
     }
 
     const internalCount = d.links.filter((l) => !l.external).length;
@@ -1521,7 +1540,7 @@
       : '<div class="lens-empty">No links match this filter.</div>';
 
     return `
-      <section class="lens-panel-enter">
+      <section>
         <div class="lens-section-head">
           <span class="lens-section-label">Links (${d.links.length})</span>
           <div class="lens-btn-row">
@@ -1643,7 +1662,51 @@
     positionHeadingBadges();
   }
 
-  function render() {
+  function playEntrance() {
+    if (!bodyEl || !state.data) return;
+    const items = [];
+    Array.from(bodyEl.children).forEach((child) => {
+      if (child.tagName === 'SECTION') {
+        Array.from(child.children).forEach((el) => items.push(el));
+      } else {
+        items.push(child);
+      }
+    });
+    if (!items.length) return;
+
+    if (entranceTimer) {
+      clearTimeout(entranceTimer);
+      entranceTimer = null;
+    }
+
+    bodyEl.classList.remove('is-entering');
+    items.forEach((el, i) => {
+      el.classList.add('lens-enter-item');
+      el.style.setProperty('--enter-i', String(Math.min(i, 8)));
+    });
+    // Restart the cascade cleanly on rapid tab switches.
+    void bodyEl.offsetWidth;
+    bodyEl.classList.add('is-entering');
+
+    entranceTimer = setTimeout(() => {
+      bodyEl.classList.remove('is-entering');
+      items.forEach((el) => {
+        el.classList.remove('lens-enter-item');
+        el.style.removeProperty('--enter-i');
+      });
+      entranceTimer = null;
+      if (pendingVitalsRefresh) {
+        pendingVitalsRefresh = false;
+        refreshVitalsSectionInPlace();
+      }
+      if (pendingTechRefresh) {
+        pendingTechRefresh = false;
+        refreshTechInPlace();
+      }
+    }, 700);
+  }
+
+  function render({ animate = false } = {}) {
     const d = state.data;
     if (!d) return;
 
@@ -1656,6 +1719,14 @@
     if (state.activeTab === 'links') bodyEl.innerHTML = renderLinks(d);
 
     bindDynamicEvents();
+
+    if (animate) {
+      if (stylesReady) {
+        playEntrance();
+      } else {
+        pendingEntrance = true;
+      }
+    }
   }
 
   function bindDynamicEvents() {
@@ -1790,7 +1861,7 @@
     state.activeTab = tabName;
     tabs.forEach((t, i) => t.classList.toggle('is-active', i === idx));
     indicator.style.transform = `translateX(${idx * 100}%)`;
-    render();
+    render({ animate: true });
   }
 
   function getRouteKey() {
@@ -1830,7 +1901,7 @@
     ].join('|');
   }
 
-  function scanAndRender() {
+  function scanAndRender(opts = {}) {
     if (typeof window.__LENS_EXTRACT__ !== 'function') return;
     lastRouteKey = getRouteKey();
     const token = ++state.scanToken;
@@ -1842,7 +1913,7 @@
     state.httpHeaders = { loading: true, xRobotsTag: '', status: null, unavailable: false };
     if (state.highlightLinks) syncLinkHighlightAttributes();
     syncHeadingBadges();
-    render();
+    render({ animate: !!opts.animate });
 
     if (typeof window.__LENS_FETCH_HEADERS__ === 'function') {
       window.__LENS_FETCH_HEADERS__().then((headers) => {
@@ -1907,7 +1978,7 @@
 
   function showPanel() {
     root.classList.remove('is-hidden');
-    scanAndRender();
+    scanAndRender({ animate: true });
     startRouteWatcher();
   }
 
@@ -2057,6 +2128,6 @@
     });
   }
 
-  scanAndRender();
+  scanAndRender({ animate: true });
   startRouteWatcher();
 })();

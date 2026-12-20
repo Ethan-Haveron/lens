@@ -248,12 +248,23 @@
   border-radius: var(--radius-pill);
 }
 
-.lens-panel-enter {
-  animation: lensFadeSlide var(--duration-base) var(--ease-out);
+.lens-enter-item {
+  opacity: 1;
 }
-@keyframes lensFadeSlide {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
+.lens-body.is-entering .lens-enter-item {
+  animation: lensCardIn var(--duration-enter) var(--ease-enter) both;
+  animation-delay: calc(var(--enter-i, 0) * var(--stagger-enter));
+  will-change: opacity, transform;
+}
+@keyframes lensCardIn {
+  from { opacity: 0; transform: translate3d(0, 8px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lens-body.is-entering .lens-enter-item {
+    animation: none;
+    will-change: auto;
+  }
 }
 
 .lens-footer {
